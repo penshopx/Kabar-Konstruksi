@@ -112,12 +112,27 @@ export default function ArticleEditorPage() {
 
   const [f, setF] = useState<F>(EMPTY);
   const [saveErr, setSaveErr] = useState<ApiErrData | null>(null);
-  const [decision, setDecision] = useState<EditorialDecisionInputDecision>("tayang");
+  const [decisionSelection, setDecisionSelection] = useState<{
+    articleId: number;
+    value: EditorialDecisionInputDecision;
+  } | null>(null);
+  const decision = decisionSelection?.articleId === id ? decisionSelection.value : null;
+  const chooseDecision = (value: EditorialDecisionInputDecision | null) => {
+    setDecisionSelection(value ? { articleId: id, value } : null);
+  };
   const [notes, setNotes] = useState("");
   const [decHold, setDecHold] = useState("");
   const [humanReviewed, setHumanReviewed] = useState(false);
   const [decErr, setDecErr] = useState<ApiErrData | null>(null);
   const initFor = useRef<number | null>(null);
+
+  useEffect(() => {
+    setDecisionSelection(null);
+    setNotes("");
+    setHumanReviewed(false);
+    setDecErr(null);
+    initFor.current = null;
+  }, [id]);
 
   useEffect(() => {
     if (!isNew && detail.data && initFor.current !== id) {
@@ -154,17 +169,23 @@ export default function ArticleEditorPage() {
   };
 
   const submitDecision = () => {
+    if (!decision) {
+      setDecErr({ error: "Pilih keputusan redaksi terlebih dahulu." });
+      return;
+    }
+
     setDecErr(null);
+    const selectedDecision = decision;
     decide.mutate({
       id,
       data: {
-        decision,
+        decision: selectedDecision,
         notes: notes || undefined,
-        holdReasons: decision === "hold" ? decHold.split("\n").map((s) => s.trim()).filter(Boolean) : undefined,
-        humanReviewed: decision === "tayang" ? humanReviewed : undefined,
+        holdReasons: selectedDecision === "hold" ? decHold.split("\n").map((s) => s.trim()).filter(Boolean) : undefined,
+        humanReviewed: selectedDecision === "tayang" ? humanReviewed : undefined,
       },
     }, {
-      onSuccess: () => { toast({ title: `Keputusan tersimpan: ${STATUS_LABEL[decision] ?? decision}` }); setNotes(""); setDecHold(""); setHumanReviewed(false); initFor.current = null; invalidate(); },
+      onSuccess: () => { toast({ title: `Keputusan tersimpan: ${STATUS_LABEL[selectedDecision] ?? selectedDecision}` }); chooseDecision(null); setNotes(""); setDecHold(""); setHumanReviewed(false); initFor.current = null; invalidate(); },
       onError: (e) => setDecErr(errData(e)),
     });
   };
@@ -178,6 +199,15 @@ export default function ArticleEditorPage() {
     <input className={inputCls} value={f[k] as string} placeholder={placeholder} onChange={(e) => set(k, e.target.value as never)} data-testid={`input-${String(k)}`} />
   );
   const tayangBlocked = decision === "tayang" && isHold && !humanReviewed;
+  const publishBlockers = [
+    ...(readiness?.missingFields ?? []),
+    ...(art?.holdReasons.length ? [`Alasan Hold belum diselesaikan: ${art.holdReasons.join("; ")}`] : []),
+  ];
+  const tayangNeedsHumanReview = Boolean(art && readiness && (art.status === "hold" || !readiness.ready));
+  const tayangSelectionBlocked = publishBlockers.length > 0;
+  const tayangSubmitBlocked =
+    decision === "tayang" &&
+    (tayangSelectionBlocked || (tayangNeedsHumanReview && !humanReviewed));
 
   if (!isNew && detail.isLoading) return <AdminLayout title="Memuat artikel..."><div className="space-y-3"><Skeleton className="h-10 rounded-none" /><Skeleton className="h-96 rounded-none" /></div></AdminLayout>;
   if (!isNew && (detail.isError || !detail.data)) return <AdminLayout title="Artikel"><ErrorState message="Artikel tidak ditemukan atau gagal dimuat." onRetry={() => detail.refetch()} /></AdminLayout>;
@@ -281,19 +311,44 @@ export default function ArticleEditorPage() {
               <Panel title="Keputusan Redaksi">
                 <div className="grid grid-cols-2 gap-1.5">
                   {DECISIONS.map((d) => (
-                    <button key={d.v} onClick={() => setDecision(d.v)} data-testid={`button-decision-${d.v}`} className={cn("border px-2 py-2 text-sm font-semibold transition-all", d.v === "menunggu_persetujuan" && "col-span-2", decision === d.v ? cn(d.c, "ring-2 ring-foreground ring-offset-1") : "bg-card hover:border-foreground")}>{d.l}</button>
+                    <button
+                      key={d.v}
+                      onClick={() => { chooseDecision(d.v); setDecErr(null); }}
+                      disabled={d.v === "tayang" && tayangSelectionBlocked}
+                      data-testid={`button-decision-${d.v}`}
+                      className={cn(
+                        "border px-2 py-2 text-sm font-semibold transition-all disabled:cursor-not-allowed disabled:opacity-40",
+                        d.v === "menunggu_persetujuan" && "col-span-2",
+                        decision === d.v ? cn(d.c, "ring-2 ring-foreground ring-offset-1") : "bg-card hover:border-foreground",
+                      )}
+                    >
+                      {d.l}
+                    </button>
                   ))}
                 </div>
+                {publishBlockers.length > 0 && (
+                  <div className="mt-3 border-l-4 border-destructive bg-[hsl(4_70%_97%)] p-3 text-xs text-destructive" data-testid="box-tayang-blockers">
+                    <p className="font-semibold">Tayang terkunci sampai syarat berikut dipenuhi:</p>
+                    <ul className="mt-1 list-disc pl-4">{publishBlockers.map((reason) => <li key={reason}>{reason}</li>)}</ul>
+                  </div>
+                )}
                 <Field label="Catatan" className="mt-3"><textarea rows={3} className={inputCls} value={notes} onChange={(e) => setNotes(e.target.value)} data-testid="input-decision-notes" /></Field>
                 {decision === "hold" && <Field label="Alasan Hold (satu per baris)" className="mt-3"><textarea rows={3} className={inputCls} value={decHold} onChange={(e) => setDecHold(e.target.value)} data-testid="input-decision-hold" /></Field>}
-                {decision === "tayang" && isHold && (
+                {decision === "tayang" && tayangNeedsHumanReview && (
                   <label className="mt-3 flex items-start gap-2 border-2 border-destructive bg-[hsl(4_70%_97%)] p-3 text-sm" data-testid="label-human-reviewed">
                     <input type="checkbox" className="mt-1" checked={humanReviewed} onChange={(e) => setHumanReviewed(e.target.checked)} data-testid="checkbox-human-reviewed" />
-                    <span>Saya telah meninjau secara manual seluruh alasan Hold di atas dan menyatakan artikel ini layak tayang.</span>
+                    <span>Saya telah membaca artikel, memverifikasi sumber dan syarat tayang secara langsung sebagai manusia.</span>
                   </label>
                 )}
                 {decErr && <div className="mt-3"><ErrBox e={decErr} /></div>}
-                <Btn className="mt-3 w-full py-2.5" onClick={submitDecision} disabled={decide.isPending || tayangBlocked} data-testid="button-submit-decision">{decide.isPending ? "Menyimpan..." : `Putuskan: ${DECISIONS.find((d) => d.v === decision)?.l}`}</Btn>
+                {decision === "tayang" && tayangNeedsHumanReview && !humanReviewed && publishBlockers.length === 0 && (
+                  <p className="mt-3 border-l-4 border-accent bg-[hsl(28_92%_52%/0.08)] p-3 text-xs" data-testid="text-human-review-required">
+                    Tayang terkunci sampai Anda mencentang konfirmasi tinjauan manusia.
+                  </p>
+                )}
+                <Btn className="mt-3 w-full py-2.5" onClick={submitDecision} disabled={decide.isPending || !decision || tayangSubmitBlocked || tayangBlocked} data-testid="button-submit-decision">
+                  {decide.isPending ? "Menyimpan..." : decision ? `Putuskan: ${DECISIONS.find((d) => d.v === decision)?.l}` : "Pilih keputusan"}
+                </Btn>
                 <p className="mt-2 text-[11px] text-muted-foreground">Simpan perubahan isi artikel terlebih dahulu sebelum memutuskan.</p>
               </Panel>
 

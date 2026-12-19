@@ -94,6 +94,70 @@ export function validatePublishReadiness(article: {
   };
 }
 
+export interface TayangDecisionValidation {
+  allowed: boolean;
+  requiresHumanReview: boolean;
+  missingFields: string[];
+  holdReasons: string[];
+  error?: string;
+}
+
+export function validateTayangDecision(
+  article: {
+    title?: string | null;
+    content?: string | null;
+    categorySlug?: string | null;
+    regionSlug?: string | null;
+    sourceName?: string | null;
+    coverImageCredit?: string | null;
+    coverImageLicense?: string | null;
+    status?: string | null;
+    holdReasons?: string[] | null;
+  },
+  humanReviewed: boolean,
+): TayangDecisionValidation {
+  const holdReasons = article.holdReasons ?? [];
+  const readiness = validatePublishReadiness({
+    ...article,
+    status: article.status === "hold" ? "hold" : "menunggu_persetujuan",
+    holdReasons,
+  });
+  const requiresHumanReview = article.status === "hold" || !readiness.ready;
+
+  if (readiness.missingFields.length > 0 || holdReasons.length > 0) {
+    const blockers = [
+      ...readiness.missingFields,
+      ...(holdReasons.length > 0
+        ? [`Alasan Hold belum diselesaikan: ${holdReasons.join("; ")}`]
+        : []),
+    ];
+    return {
+      allowed: false,
+      requiresHumanReview,
+      missingFields: readiness.missingFields,
+      holdReasons,
+      error: `Artikel belum layak tayang. Lengkapi sumber dan field wajib serta selesaikan alasan Hold terlebih dahulu: ${blockers.join(" | ")}.`,
+    };
+  }
+
+  if (requiresHumanReview && !humanReviewed) {
+    return {
+      allowed: false,
+      requiresHumanReview,
+      missingFields: [],
+      holdReasons,
+      error: "Tayang terkunci. Artikel ini wajib ditinjau manusia; centang konfirmasi tinjauan sebelum menayangkan.",
+    };
+  }
+
+  return {
+    allowed: true,
+    requiresHumanReview,
+    missingFields: [],
+    holdReasons,
+  };
+}
+
 export function detectAutoHoldReasons(
   article: {
     title?: string | null;

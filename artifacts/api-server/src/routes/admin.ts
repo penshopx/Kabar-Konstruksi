@@ -57,6 +57,7 @@ import {
   parseCsvRows,
   sanitizeHtml,
   slugify,
+  validateTayangDecision,
   validatePublishReadiness,
 } from "../lib/validation";
 
@@ -708,27 +709,16 @@ router.post("/admin/articles/:id/decision", async (req, res) => {
     const { decision, notes = "", holdReasons, humanReviewed = false } = bodyParsed.data;
     const user = req.editorialUser!;
 
-    // Pre-publish validation when setting status to "tayang"
+    // Pre-publish validation when setting status to "tayang".
+    // Keep unresolved hold reasons intact: approval is only possible after
+    // an editor has cleared them and saved the required source fields.
     if (decision === "tayang") {
-      if (article.status === "hold" && !humanReviewed) {
+      const tayangValidation = validateTayangDecision(article, humanReviewed);
+      if (!tayangValidation.allowed) {
         res.status(400).json({
-          error:
-            "Artikel berstatus Hold wajib dibaca langsung oleh manusia. Centang konfirmasi tinjauan manusia sebelum menayangkan.",
-          holdReasons: article.holdReasons,
-        });
-        return;
-      }
-
-      const readiness = validatePublishReadiness({
-        ...article,
-        status: "menunggu_persetujuan",
-        holdReasons: [],
-      });
-
-      if (readiness.missingFields.length > 0) {
-        res.status(400).json({
-          error: `Artikel tidak dapat ditayangkan. Lengkapi field wajib terlebih dahulu: ${readiness.missingFields.join(", ")}.`,
-          missingFields: readiness.missingFields,
+          error: tayangValidation.error,
+          missingFields: tayangValidation.missingFields,
+          holdReasons: tayangValidation.holdReasons,
         });
         return;
       }

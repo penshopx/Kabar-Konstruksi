@@ -1,0 +1,1 @@
+- [One-off TypeScript checks](one-off-typescript-checks.md) — resolve Node type definitions from the consuming workspace package when compiling an isolated TypeScript helper.
