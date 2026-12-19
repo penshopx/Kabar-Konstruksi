@@ -1,0 +1,28 @@
+kind = "web"
+previewPath = "/"
+title = "KabarKonstruksi"
+description = "Portal berita online harian bidang bisnis dan profesi konstruksi Indonesia dengan situs pembaca, 4 batch harian, ruang redaksi/admin, antrean persetujuan, aturan hold, PKB-PUB Kontekstual, pipeline sumber, dan paket medsos manual siap salin."
+version = "1.0.0"
+id = "artifacts/kabar-konstruksi"
+router = "path"
+
+[[services]]
+name = "web"
+paths = [ "/" ]
+localPort = 26267
+
+[services.development]
+run = "pnpm --filter @workspace/kabar-konstruksi run dev"
+
+[services.production]
+build = [ "pnpm", "--filter", "@workspace/kabar-konstruksi", "run", "build" ]
+serve = "static"
+publicDir = "artifacts/kabar-konstruksi/dist/public"
+
+[[services.production.rewrites]]
+from = "/*"
+to = "/index.html"
+
+[services.env]
+PORT = "26267"
+BASE_PATH = "/"

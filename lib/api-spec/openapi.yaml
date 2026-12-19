@@ -1,0 +1,1380 @@
+openapi: 3.1.0
+info:
+  # Do not change the title, if the title changes, the import paths will be broken
+  title: Api
+  version: 0.1.0
+  description: KabarKonstruksi News Portal & Editorial CMS API
+servers:
+  - url: /api
+    description: Base API path
+tags:
+  - name: health
+    description: Health operations
+  - name: public
+    description: Public reader portal endpoints
+  - name: auth
+    description: Editorial & Admin authentication
+  - name: admin
+    description: Editorial dashboard, CMS, approval queue, and configuration
+paths:
+  /healthz:
+    get:
+      operationId: healthCheck
+      tags: [health]
+      summary: Health check
+      responses:
+        "200":
+          description: Healthy
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/HealthStatus"
+
+  /public/home:
+    get:
+      operationId: getPublicHome
+      tags: [public]
+      summary: Get homepage portal data including headline, featured, latest, 4 daily batches, categories, and regions
+      responses:
+        "200":
+          description: Homepage data
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/PublicHomeResponse"
+
+  /public/articles:
+    get:
+      operationId: listPublicArticles
+      tags: [public]
+      summary: List published public articles with optional filters
+      parameters:
+        - name: category
+          in: query
+          schema:
+            type: string
+        - name: region
+          in: query
+          schema:
+            type: string
+        - name: batch
+          in: query
+          schema:
+            type: string
+        - name: search
+          in: query
+          schema:
+            type: string
+        - name: pkbPubTrack
+          in: query
+          schema:
+            type: string
+        - name: featured
+          in: query
+          schema:
+            type: boolean
+        - name: page
+          in: query
+          schema:
+            type: integer
+            default: 1
+        - name: limit
+          in: query
+          schema:
+            type: integer
+            default: 20
+      responses:
+        "200":
+          description: Paginated list of published articles
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/PublicArticleListResponse"
+
+  /public/articles/{slug}:
+    get:
+      operationId: getPublicArticleBySlug
+      tags: [public]
+      summary: Get published article detail by slug
+      parameters:
+        - name: slug
+          in: path
+          required: true
+          schema:
+            type: string
+      responses:
+        "200":
+          description: Full article detail
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/PublicArticleDetailResponse"
+        "404":
+          description: Article not found
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+
+  /public/pkb-pub:
+    get:
+      operationId: getPublicPkbPub
+      tags: [public]
+      summary: Get PKB-PUB Kontekstual hub data with separated PKB ASDAMKINDO and PUB ASPEKINDO tracks
+      parameters:
+        - name: region
+          in: query
+          schema:
+            type: string
+      responses:
+        "200":
+          description: PKB-PUB contextual learning data
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/PkbPubResponse"
+
+  /public/pages/{slug}:
+    get:
+      operationId: getPublicPage
+      tags: [public]
+      summary: Get static editorial page content
+      parameters:
+        - name: slug
+          in: path
+          required: true
+          schema:
+            type: string
+      responses:
+        "200":
+          description: Page content
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/SitePage"
+        "404":
+          description: Page not found
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+
+  /public/pipeline:
+    get:
+      operationId: getPublicPipeline
+      tags: [public]
+      summary: Get editorial pipeline stages, quality gates, hold rules, and verified source tiers
+      responses:
+        "200":
+          description: Pipeline documentation and active sources
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/PipelineOverviewResponse"
+
+  /auth/me:
+    get:
+      operationId: getAuthMe
+      tags: [auth]
+      summary: Get current authenticated editorial user
+      responses:
+        "200":
+          description: Current auth session state
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/AuthStatusResponse"
+
+  /auth/login:
+    post:
+      operationId: loginAdmin
+      tags: [auth]
+      summary: Authenticate as Admin or Editor using configured Replit Secrets
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/LoginCredentials"
+      responses:
+        "200":
+          description: Authenticated session
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/AuthStatusResponse"
+        "401":
+          description: Invalid credentials
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+
+  /auth/logout:
+    post:
+      operationId: logoutAdmin
+      tags: [auth]
+      summary: Clear admin session cookie
+      responses:
+        "200":
+          description: Logged out
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/SimpleSuccessResponse"
+
+  /admin/dashboard:
+    get:
+      operationId: getAdminDashboard
+      tags: [admin]
+      summary: Get editorial dashboard summary, batch counts, pending/hold queues, and recent decisions
+      responses:
+        "200":
+          description: Dashboard metrics and queues
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/AdminDashboardResponse"
+
+  /admin/articles:
+    get:
+      operationId: listAdminArticles
+      tags: [admin]
+      summary: List all articles for editorial management
+      parameters:
+        - name: status
+          in: query
+          schema:
+            type: string
+        - name: batch
+          in: query
+          schema:
+            type: string
+        - name: category
+          in: query
+          schema:
+            type: string
+        - name: region
+          in: query
+          schema:
+            type: string
+        - name: search
+          in: query
+          schema:
+            type: string
+        - name: includeSamples
+          in: query
+          schema:
+            type: boolean
+      responses:
+        "200":
+          description: Admin articles list
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: "#/components/schemas/AdminArticle"
+    post:
+      operationId: createAdminArticle
+      tags: [admin]
+      summary: Create a new article in editorial CMS
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/ArticleInput"
+      responses:
+        "201":
+          description: Created article
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/AdminArticle"
+        "400":
+          description: Validation error
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ValidationErrorResponse"
+
+  /admin/articles/{id}:
+    get:
+      operationId: getAdminArticle
+      tags: [admin]
+      summary: Get full admin article with decision history
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema:
+            type: integer
+      responses:
+        "200":
+          description: Article detail with editorial decisions
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/AdminArticleDetail"
+        "404":
+          description: Not found
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+    patch:
+      operationId: updateAdminArticle
+      tags: [admin]
+      summary: Update an existing article
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema:
+            type: integer
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/ArticleUpdate"
+      responses:
+        "200":
+          description: Updated article
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/AdminArticle"
+        "400":
+          description: Validation error
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ValidationErrorResponse"
+    delete:
+      operationId: deleteAdminArticle
+      tags: [admin]
+      summary: Delete an article
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema:
+            type: integer
+      responses:
+        "200":
+          description: Deleted
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/SimpleSuccessResponse"
+
+  /admin/articles/{id}/decision:
+    post:
+      operationId: submitEditorialDecision
+      tags: [admin]
+      summary: Record an editorial decision (Tayang/Pending/Revisi/Tolak/Hold) with validation and audit trail
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema:
+            type: integer
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/EditorialDecisionInput"
+      responses:
+        "200":
+          description: Decision recorded
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/AdminArticleDetail"
+        "400":
+          description: Validation failed or Hold rule blocked publish
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ValidationErrorResponse"
+
+  /admin/articles/batch-decision:
+    post:
+      operationId: submitBatchDecision
+      tags: [admin]
+      summary: Apply an editorial decision to multiple articles without bypassing Hold or publish rules
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/BatchDecisionInput"
+      responses:
+        "200":
+          description: Batch decision result
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/BatchDecisionResult"
+
+  /admin/articles/import:
+    post:
+      operationId: importAdminArticles
+      tags: [admin]
+      summary: Import articles from JSON or CSV into approval queue or Hold (never publishes directly)
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/ArticleImportInput"
+      responses:
+        "200":
+          description: Import summary
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ArticleImportResult"
+
+  /admin/articles/export:
+    get:
+      operationId: exportAdminArticles
+      tags: [admin]
+      summary: Export all articles as JSON
+      responses:
+        "200":
+          description: Exported articles
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: "#/components/schemas/AdminArticle"
+
+  /admin/samples/seed:
+    post:
+      operationId: seedSampleArticles
+      tags: [admin]
+      summary: Idempotently seed 20 CONTOH/PROTOTIPE articles without overwriting editorial decisions
+      responses:
+        "200":
+          description: Seed result
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/SampleActionResponse"
+
+  /admin/samples/manage:
+    post:
+      operationId: manageSampleArticles
+      tags: [admin]
+      summary: Hide, show, or permanently delete all CONTOH/PROTOTIPE sample articles before public launch
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/SampleManageInput"
+      responses:
+        "200":
+          description: Sample management result
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/SampleActionResponse"
+
+  /admin/products:
+    get:
+      operationId: listAdminProducts
+      tags: [admin]
+      summary: List Gustafta related products and CTA configurations
+      responses:
+        "200":
+          description: Products list
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: "#/components/schemas/RelatedProduct"
+    post:
+      operationId: createAdminProduct
+      tags: [admin]
+      summary: Create a related product CTA
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/ProductInput"
+      responses:
+        "201":
+          description: Created product
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/RelatedProduct"
+
+  /admin/products/{id}:
+    patch:
+      operationId: updateAdminProduct
+      tags: [admin]
+      summary: Update a related product CTA
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema:
+            type: integer
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/ProductUpdate"
+      responses:
+        "200":
+          description: Updated product
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/RelatedProduct"
+    delete:
+      operationId: deleteAdminProduct
+      tags: [admin]
+      summary: Delete a related product CTA
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema:
+            type: integer
+      responses:
+        "200":
+          description: Deleted
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/SimpleSuccessResponse"
+
+  /admin/sources:
+    get:
+      operationId: listAdminSources
+      tags: [admin]
+      summary: List editorial sources with Tier 1 / Tier 2 credibility levels
+      responses:
+        "200":
+          description: Sources list
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: "#/components/schemas/EditorialSource"
+    post:
+      operationId: createAdminSource
+      tags: [admin]
+      summary: Create an editorial source
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/SourceInput"
+      responses:
+        "201":
+          description: Created source
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/EditorialSource"
+
+  /admin/sources/{id}:
+    patch:
+      operationId: updateAdminSource
+      tags: [admin]
+      summary: Update an editorial source
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema:
+            type: integer
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/SourceUpdate"
+      responses:
+        "200":
+          description: Updated source
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/EditorialSource"
+    delete:
+      operationId: deleteAdminSource
+      tags: [admin]
+      summary: Delete an editorial source
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema:
+            type: integer
+      responses:
+        "200":
+          description: Deleted
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/SimpleSuccessResponse"
+
+  /admin/pages:
+    get:
+      operationId: listAdminPages
+      tags: [admin]
+      summary: List editable static pages
+      responses:
+        "200":
+          description: Site pages list
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: "#/components/schemas/SitePage"
+
+  /admin/pages/{slug}:
+    patch:
+      operationId: updateAdminPage
+      tags: [admin]
+      summary: Update a static page content
+      parameters:
+        - name: slug
+          in: path
+          required: true
+          schema:
+            type: string
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/SitePageUpdate"
+      responses:
+        "200":
+          description: Updated page
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/SitePage"
+
+  /admin/config:
+    get:
+      operationId: getAdminConfig
+      tags: [admin]
+      summary: Get portal canonical host, SITE_URL, and sample data status
+      responses:
+        "200":
+          description: Site configuration summary
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/SiteConfigSummary"
+
+components:
+  schemas:
+    HealthStatus:
+      type: object
+      required: [status]
+      properties:
+        status:
+          type: string
+
+    ErrorResponse:
+      type: object
+      required: [error]
+      properties:
+        error:
+          type: string
+
+    ValidationErrorResponse:
+      type: object
+      required: [error]
+      properties:
+        error:
+          type: string
+        missingFields:
+          type: array
+          items:
+            type: string
+        holdReasons:
+          type: array
+          items:
+            type: string
+
+    SimpleSuccessResponse:
+      type: object
+      required: [success]
+      properties:
+        success:
+          type: boolean
+        message:
+          type: string
+
+    CategorySummary:
+      type: object
+      required: [slug, name, description, articleCount]
+      properties:
+        slug: { type: string }
+        name: { type: string }
+        description: { type: string }
+        articleCount: { type: integer }
+
+    RegionSummary:
+      type: object
+      required: [slug, name, provinceNote, articleCount]
+      properties:
+        slug: { type: string }
+        name: { type: string }
+        provinceNote: { type: string }
+        articleCount: { type: integer }
+
+    BatchInfo:
+      type: object
+      required: [slot, label, timeWib, targetCount, publishedCount, scheduledCount, statusLabel, articles]
+      properties:
+        slot:
+          type: string
+          enum: [pagi, siang, sore, malam]
+        label: { type: string }
+        timeWib: { type: string }
+        targetCount: { type: integer }
+        publishedCount: { type: integer }
+        scheduledCount: { type: integer }
+        statusLabel: { type: string }
+        articles:
+          type: array
+          items:
+            $ref: "#/components/schemas/PublicArticleSummary"
+
+    RelatedProduct:
+      type: object
+      required: [id, slug, name, shortDescription, targetUrl, categoryTag, isActive, sortOrder]
+      properties:
+        id: { type: integer }
+        slug: { type: string }
+        name: { type: string }
+        shortDescription: { type: string }
+        targetUrl: { type: string }
+        categoryTag: { type: string }
+        isActive: { type: boolean }
+        sortOrder: { type: integer }
+
+    ProductInput:
+      type: object
+      required: [slug, name, shortDescription, targetUrl]
+      properties:
+        slug: { type: string, minLength: 1 }
+        name: { type: string, minLength: 1 }
+        shortDescription: { type: string, minLength: 1 }
+        targetUrl: { type: string, minLength: 1 }
+        categoryTag: { type: string }
+        isActive: { type: boolean }
+        sortOrder: { type: integer }
+
+    ProductUpdate:
+      type: object
+      properties:
+        name: { type: string }
+        shortDescription: { type: string }
+        targetUrl: { type: string }
+        categoryTag: { type: string }
+        isActive: { type: boolean }
+        sortOrder: { type: integer }
+
+    EditorialSource:
+      type: object
+      required: [id, name, tier, sourceType, regionScope, verificationNotes, isActive]
+      properties:
+        id: { type: integer }
+        name: { type: string }
+        url: { type: ["string", "null"] }
+        tier:
+          type: string
+          enum: [tier_1, tier_2]
+        sourceType: { type: string }
+        regionScope: { type: string }
+        verificationNotes: { type: string }
+        isActive: { type: boolean }
+
+    SourceInput:
+      type: object
+      required: [name, tier, sourceType, regionScope]
+      properties:
+        name: { type: string, minLength: 1 }
+        url: { type: ["string", "null"] }
+        tier:
+          type: string
+          enum: [tier_1, tier_2]
+        sourceType: { type: string, minLength: 1 }
+        regionScope: { type: string, minLength: 1 }
+        verificationNotes: { type: string }
+        isActive: { type: boolean }
+
+    SourceUpdate:
+      type: object
+      properties:
+        name: { type: string }
+        url: { type: ["string", "null"] }
+        tier:
+          type: string
+          enum: [tier_1, tier_2]
+        sourceType: { type: string }
+        regionScope: { type: string }
+        verificationNotes: { type: string }
+        isActive: { type: boolean }
+
+    SitePage:
+      type: object
+      required: [slug, title, subtitle, content, updatedAt]
+      properties:
+        slug: { type: string }
+        title: { type: string }
+        subtitle: { type: string }
+        content: { type: string }
+        updatedAt: { type: string }
+
+    SitePageUpdate:
+      type: object
+      required: [title, content]
+      properties:
+        title: { type: string, minLength: 1 }
+        subtitle: { type: string }
+        content: { type: string, minLength: 1 }
+
+    SiteConfigSummary:
+      type: object
+      required: [siteUrl, canonicalHost, alternateHosts, sampleArticlesEnabled, sampleArticlesCount, supporterLine, aspekindoFull, asdamkindoFull, authConfigured]
+      properties:
+        siteUrl: { type: string }
+        canonicalHost: { type: string }
+        alternateHosts:
+          type: array
+          items:
+            type: string
+        sampleArticlesEnabled: { type: boolean }
+        sampleArticlesCount: { type: integer }
+        supporterLine: { type: string }
+        aspekindoFull: { type: string }
+        asdamkindoFull: { type: string }
+        authConfigured: { type: boolean }
+
+    PublicArticleSummary:
+      type: object
+      required: [id, slug, title, summary, categorySlug, categoryName, regionSlug, regionName, batchSlot, batchLabel, scheduledAt, authorName, isSample, isFeatured, pkbPubTrack, verificationStatus]
+      properties:
+        id: { type: integer }
+        slug: { type: string }
+        title: { type: string }
+        summary: { type: string }
+        categorySlug: { type: string }
+        categoryName: { type: string }
+        regionSlug: { type: string }
+        regionName: { type: string }
+        batchSlot: { type: string }
+        batchLabel: { type: string }
+        scheduledAt: { type: string }
+        publishedAt: { type: ["string", "null"] }
+        authorName: { type: string }
+        coverImageUrl: { type: ["string", "null"] }
+        coverImageCredit: { type: ["string", "null"] }
+        isSample: { type: boolean }
+        isFeatured: { type: boolean }
+        pkbPubTrack: { type: string }
+        verificationStatus: { type: string }
+        sourceName: { type: ["string", "null"] }
+
+    PublicArticleDetail:
+      allOf:
+        - $ref: "#/components/schemas/PublicArticleSummary"
+        - type: object
+          required: [content, readerProblem, verifiedFacts, practicalImpact, nextSteps, canonicalUrl]
+          properties:
+            content: { type: string }
+            coverImageLicense: { type: ["string", "null"] }
+            readerProblem: { type: string }
+            verifiedFacts: { type: string }
+            sourceUrl: { type: ["string", "null"] }
+            sourceTier: { type: ["string", "null"] }
+            practicalImpact: { type: string }
+            nextSteps: { type: string }
+            pkbPubNote: { type: ["string", "null"] }
+            ctaText: { type: ["string", "null"] }
+            ctaUrl: { type: ["string", "null"] }
+            relatedProduct:
+              oneOf:
+                - $ref: "#/components/schemas/RelatedProduct"
+                - type: "null"
+            canonicalUrl: { type: string }
+
+    PublicArticleDetailResponse:
+      type: object
+      required: [article, relatedArticles, siteConfig]
+      properties:
+        article:
+          $ref: "#/components/schemas/PublicArticleDetail"
+        relatedArticles:
+          type: array
+          items:
+            $ref: "#/components/schemas/PublicArticleSummary"
+        siteConfig:
+          $ref: "#/components/schemas/SiteConfigSummary"
+
+    PublicArticleListResponse:
+      type: object
+      required: [items, total, page, limit]
+      properties:
+        items:
+          type: array
+          items:
+            $ref: "#/components/schemas/PublicArticleSummary"
+        total: { type: integer }
+        page: { type: integer }
+        limit: { type: integer }
+
+    PublicHomeResponse:
+      type: object
+      required: [featured, latest, batches, categories, regions, siteConfig, wibDateLabel]
+      properties:
+        headline:
+          oneOf:
+            - $ref: "#/components/schemas/PublicArticleSummary"
+            - type: "null"
+        featured:
+          type: array
+          items:
+            $ref: "#/components/schemas/PublicArticleSummary"
+        latest:
+          type: array
+          items:
+            $ref: "#/components/schemas/PublicArticleSummary"
+        batches:
+          type: array
+          items:
+            $ref: "#/components/schemas/BatchInfo"
+        categories:
+          type: array
+          items:
+            $ref: "#/components/schemas/CategorySummary"
+        regions:
+          type: array
+          items:
+            $ref: "#/components/schemas/RegionSummary"
+        siteConfig:
+          $ref: "#/components/schemas/SiteConfigSummary"
+        wibDateLabel: { type: string }
+
+    PkbPubResponse:
+      type: object
+      required: [pkbArticles, pubArticles, products, regions, guardrails]
+      properties:
+        pkbArticles:
+          type: array
+          items:
+            $ref: "#/components/schemas/PublicArticleSummary"
+        pubArticles:
+          type: array
+          items:
+            $ref: "#/components/schemas/PublicArticleSummary"
+        products:
+          type: array
+          items:
+            $ref: "#/components/schemas/RelatedProduct"
+        regions:
+          type: array
+          items:
+            $ref: "#/components/schemas/RegionSummary"
+        guardrails:
+          type: array
+          items:
+            type: string
+
+    PipelineStage:
+      type: object
+      required: [step, name, role, qualityGate]
+      properties:
+        step: { type: integer }
+        name: { type: string }
+        role: { type: string }
+        qualityGate: { type: string }
+
+    HoldRuleItem:
+      type: object
+      required: [code, title, description, resolution]
+      properties:
+        code: { type: string }
+        title: { type: string }
+        description: { type: string }
+        resolution: { type: string }
+
+    PipelineOverviewResponse:
+      type: object
+      required: [stages, holdRules, sources]
+      properties:
+        stages:
+          type: array
+          items:
+            $ref: "#/components/schemas/PipelineStage"
+        holdRules:
+          type: array
+          items:
+            $ref: "#/components/schemas/HoldRuleItem"
+        sources:
+          type: array
+          items:
+            $ref: "#/components/schemas/EditorialSource"
+
+    AuthUser:
+      type: object
+      required: [username, role, displayName]
+      properties:
+        username: { type: string }
+        role:
+          type: string
+          enum: [admin, editor]
+        displayName: { type: string }
+
+    AuthStatusResponse:
+      type: object
+      required: [authenticated, authConfigured]
+      properties:
+        authenticated: { type: boolean }
+        authConfigured: { type: boolean }
+        envHint: { type: string }
+        user:
+          oneOf:
+            - $ref: "#/components/schemas/AuthUser"
+            - type: "null"
+
+    LoginCredentials:
+      type: object
+      required: [username, password]
+      properties:
+        username: { type: string, minLength: 1 }
+        password: { type: string, minLength: 1 }
+
+    EditorialDecisionRecord:
+      type: object
+      required: [id, articleId, previousStatus, newStatus, notes, decidedBy, decidedRole, decidedAt]
+      properties:
+        id: { type: integer }
+        articleId: { type: integer }
+        articleTitle: { type: ["string", "null"] }
+        previousStatus: { type: string }
+        newStatus: { type: string }
+        notes: { type: string }
+        decidedBy: { type: string }
+        decidedRole: { type: string }
+        decidedAt: { type: string }
+
+    AdminArticle:
+      type: object
+      required: [id, slug, title, summary, content, categorySlug, regionSlug, batchSlot, scheduledAt, authorName, status, holdReasons, verificationStatus, isSample, isFeatured, pkbPubTrack, createdAt, updatedAt]
+      properties:
+        id: { type: integer }
+        slug: { type: string }
+        title: { type: string }
+        summary: { type: string }
+        content: { type: string }
+        categorySlug: { type: string }
+        regionSlug: { type: string }
+        batchSlot: { type: string }
+        scheduledAt: { type: string }
+        publishedAt: { type: ["string", "null"] }
+        authorName: { type: string }
+        coverImageUrl: { type: ["string", "null"] }
+        coverImageCredit: { type: ["string", "null"] }
+        coverImageLicense: { type: ["string", "null"] }
+        readerProblem: { type: string }
+        verifiedFacts: { type: string }
+        sourceName: { type: ["string", "null"] }
+        sourceUrl: { type: ["string", "null"] }
+        sourceId: { type: ["integer", "null"] }
+        verificationStatus: { type: string }
+        practicalImpact: { type: string }
+        nextSteps: { type: string }
+        relatedProductId: { type: ["integer", "null"] }
+        ctaText: { type: ["string", "null"] }
+        ctaUrl: { type: ["string", "null"] }
+        socialCaptionFb: { type: ["string", "null"] }
+        socialCaptionIg: { type: ["string", "null"] }
+        socialHashtags: { type: ["string", "null"] }
+        socialSuggestedTime: { type: ["string", "null"] }
+        pkbPubTrack: { type: string }
+        pkbPubNote: { type: ["string", "null"] }
+        status:
+          type: string
+          enum: [draft, menunggu_persetujuan, tayang, pending, revisi, tolak, hold]
+        holdReasons:
+          type: array
+          items:
+            type: string
+        isSample: { type: boolean }
+        isFeatured: { type: boolean }
+        createdAt: { type: string }
+        updatedAt: { type: string }
+
+    AdminArticleDetail:
+      type: object
+      required: [article, decisions, publishReadiness]
+      properties:
+        article:
+          $ref: "#/components/schemas/AdminArticle"
+        decisions:
+          type: array
+          items:
+            $ref: "#/components/schemas/EditorialDecisionRecord"
+        publishReadiness:
+          type: object
+          required: [ready, missingFields, holdBlocking]
+          properties:
+            ready: { type: boolean }
+            missingFields:
+              type: array
+              items:
+                type: string
+            holdBlocking: { type: boolean }
+
+    ArticleInput:
+      type: object
+      required: [title, summary, content, categorySlug, regionSlug, batchSlot]
+      properties:
+        title: { type: string, minLength: 1 }
+        slug: { type: string }
+        summary: { type: string }
+        content: { type: string }
+        categorySlug: { type: string }
+        regionSlug: { type: string }
+        batchSlot:
+          type: string
+          enum: [pagi, siang, sore, malam]
+        scheduledAt: { type: string }
+        authorName: { type: string }
+        coverImageUrl: { type: ["string", "null"] }
+        coverImageCredit: { type: ["string", "null"] }
+        coverImageLicense: { type: ["string", "null"] }
+        readerProblem: { type: string }
+        verifiedFacts: { type: string }
+        sourceName: { type: ["string", "null"] }
+        sourceUrl: { type: ["string", "null"] }
+        sourceId: { type: ["integer", "null"] }
+        verificationStatus: { type: string }
+        practicalImpact: { type: string }
+        nextSteps: { type: string }
+        relatedProductId: { type: ["integer", "null"] }
+        ctaText: { type: ["string", "null"] }
+        ctaUrl: { type: ["string", "null"] }
+        socialCaptionFb: { type: ["string", "null"] }
+        socialCaptionIg: { type: ["string", "null"] }
+        socialHashtags: { type: ["string", "null"] }
+        socialSuggestedTime: { type: ["string", "null"] }
+        pkbPubTrack:
+          type: string
+          enum: [none, pkb, pub]
+        pkbPubNote: { type: ["string", "null"] }
+        status:
+          type: string
+          enum: [draft, menunggu_persetujuan, pending, revisi, tolak, hold]
+        holdReasons:
+          type: array
+          items:
+            type: string
+        isFeatured: { type: boolean }
+        isSample: { type: boolean }
+
+    ArticleUpdate:
+      type: object
+      properties:
+        title: { type: string }
+        slug: { type: string }
+        summary: { type: string }
+        content: { type: string }
+        categorySlug: { type: string }
+        regionSlug: { type: string }
+        batchSlot:
+          type: string
+          enum: [pagi, siang, sore, malam]
+        scheduledAt: { type: string }
+        authorName: { type: string }
+        coverImageUrl: { type: ["string", "null"] }
+        coverImageCredit: { type: ["string", "null"] }
+        coverImageLicense: { type: ["string", "null"] }
+        readerProblem: { type: string }
+        verifiedFacts: { type: string }
+        sourceName: { type: ["string", "null"] }
+        sourceUrl: { type: ["string", "null"] }
+        sourceId: { type: ["integer", "null"] }
+        verificationStatus: { type: string }
+        practicalImpact: { type: string }
+        nextSteps: { type: string }
+        relatedProductId: { type: ["integer", "null"] }
+        ctaText: { type: ["string", "null"] }
+        ctaUrl: { type: ["string", "null"] }
+        socialCaptionFb: { type: ["string", "null"] }
+        socialCaptionIg: { type: ["string", "null"] }
+        socialHashtags: { type: ["string", "null"] }
+        socialSuggestedTime: { type: ["string", "null"] }
+        pkbPubTrack:
+          type: string
+          enum: [none, pkb, pub]
+        pkbPubNote: { type: ["string", "null"] }
+        holdReasons:
+          type: array
+          items:
+            type: string
+        isFeatured: { type: boolean }
+        isSample: { type: boolean }
+
+    EditorialDecisionInput:
+      type: object
+      required: [decision]
+      properties:
+        decision:
+          type: string
+          enum: [tayang, pending, revisi, tolak, hold, menunggu_persetujuan]
+        notes: { type: string }
+        holdReasons:
+          type: array
+          items:
+            type: string
+        humanReviewed: { type: boolean }
+
+    BatchDecisionInput:
+      type: object
+      required: [articleIds, decision]
+      properties:
+        articleIds:
+          type: array
+          items:
+            type: integer
+          minItems: 1
+        decision:
+          type: string
+          enum: [tayang, pending, revisi, tolak]
+        notes: { type: string }
+
+    BatchDecisionSkipped:
+      type: object
+      required: [id, title, reason]
+      properties:
+        id: { type: integer }
+        title: { type: string }
+        reason: { type: string }
+
+    BatchDecisionResult:
+      type: object
+      required: [updatedIds, skipped]
+      properties:
+        updatedIds:
+          type: array
+          items:
+            type: integer
+        skipped:
+          type: array
+          items:
+            $ref: "#/components/schemas/BatchDecisionSkipped"
+
+    ArticleImportInput:
+      type: object
+      required: [format, payload]
+      properties:
+        format:
+          type: string
+          enum: [json, csv]
+        payload: { type: string, minLength: 1 }
+
+    ArticleImportResult:
+      type: object
+      required: [importedCount, pendingCount, holdCount, errors]
+      properties:
+        importedCount: { type: integer }
+        pendingCount: { type: integer }
+        holdCount: { type: integer }
+        errors:
+          type: array
+          items:
+            type: string
+
+    SampleManageInput:
+      type: object
+      required: [action]
+      properties:
+        action:
+          type: string
+          enum: [hide, show, delete]
+
+    SampleActionResponse:
+      type: object
+      required: [success, message, affectedCount]
+      properties:
+        success: { type: boolean }
+        message: { type: string }
+        affectedCount: { type: integer }
+
+    BatchStatusStat:
+      type: object
+      required: [slot, label, timeWib, targetCount, totalCount, tayangCount, pendingApprovalCount, holdCount]
+      properties:
+        slot: { type: string }
+        label: { type: string }
+        timeWib: { type: string }
+        targetCount: { type: integer }
+        totalCount: { type: integer }
+        tayangCount: { type: integer }
+        pendingApprovalCount: { type: integer }
+        holdCount: { type: integer }
+
+    StatusCountItem:
+      type: object
+      required: [status, label, count]
+      properties:
+        status: { type: string }
+        label: { type: string }
+        count: { type: integer }
+
+    AdminDashboardResponse:
+      type: object
+      required: [statusCounts, batchStats, pendingApprovalCount, holdCount, totalArticles, sampleCount, nextBatchLabel, nextBatchTimeWib, holdArticles, pendingArticles, recentDecisions]
+      properties:
+        statusCounts:
+          type: array
+          items:
+            $ref: "#/components/schemas/StatusCountItem"
+        batchStats:
+          type: array
+          items:
+            $ref: "#/components/schemas/BatchStatusStat"
+        pendingApprovalCount: { type: integer }
+        holdCount: { type: integer }
+        totalArticles: { type: integer }
+        sampleCount: { type: integer }
+        nextBatchLabel: { type: string }
+        nextBatchTimeWib: { type: string }
+        holdArticles:
+          type: array
+          items:
+            $ref: "#/components/schemas/AdminArticle"
+        pendingArticles:
+          type: array
+          items:
+            $ref: "#/components/schemas/AdminArticle"
+        recentDecisions:
+          type: array
+          items:
+            $ref: "#/components/schemas/EditorialDecisionRecord"
