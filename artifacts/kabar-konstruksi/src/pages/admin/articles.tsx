@@ -1,13 +1,19 @@
-import { useMemo, useState } from "react";
+import { useEffect, useMemo, useState } from "react";
 import { Link, useSearch } from "wouter";
 import { useQueryClient } from "@tanstack/react-query";
-import { Download, Eye, EyeOff, Plus, Sprout, Trash2, Upload } from "lucide-react";
+import { AlertTriangle, CheckCircle2, Columns2, Download, ExternalLink, Eye, EyeOff, Plus, Sprout, Table2, Trash2, Upload } from "lucide-react";
 import {
   useListAdminArticles, getListAdminArticlesQueryKey, useSubmitBatchDecision, useImportAdminArticles,
   useExportAdminArticles, getExportAdminArticlesQueryKey, useSeedSampleArticles, useManageSampleArticles,
-  useDeleteAdminArticle, useGetPublicHome, getGetAdminDashboardQueryKey,
+  useDeleteAdminArticle, useGetPublicHome, getGetAdminDashboardQueryKey, useSubmitEditorialDecision,
 } from "@workspace/api-client-react";
-import type { BatchDecisionResult, ArticleImportResult, BatchDecisionInputDecision, SampleManageInputAction } from "@workspace/api-client-react";
+import type {
+  BatchDecisionResult,
+  ArticleImportResult,
+  BatchDecisionInputDecision,
+  SampleManageInputAction,
+  EditorialDecisionInputDecision,
+} from "@workspace/api-client-react";
 import { AdminLayout, Btn, Field, inputCls, Panel } from "@/components/admin/admin-layout";
 import { CopyButton, EmptyState, ErrorState, SampleBadge, StatusBadge } from "@/components/site/common";
 import { Skeleton } from "@/components/ui/skeleton";
@@ -18,34 +24,42 @@ import { BATCHES, BATCH_LABEL, errData, formatWib, STATUS_LABEL } from "@/lib/fo
 
 const JSON_EXAMPLE = `[
   {
-    "title": "Kementerian PU Umumkan Paket Tender Preservasi Jalan Riau",
-    "summary": "Ringkasan singkat 1-2 kalimat.",
-    "content": "Isi artikel lengkap...",
+    "title": "Panduan Kesiapan Dokumen Penawaran Paket Jalan Koridor Riau",
+    "summary": "Ringkasan singkat 1-2 kalimat mengenai poin kepatuhan dokumen penawaran.",
+    "content": "<p>Isi artikel lengkap minimal 40 karakter menjelaskan masalah pembaca, fakta terverifikasi, dan langkah praktis.</p>",
     "categorySlug": "tender-proyek",
     "regionSlug": "pekanbaru",
     "batchSlot": "pagi",
-    "readerProblem": "Kontraktor perlu tahu jadwal tender.",
-    "verifiedFacts": "Fakta 1\\nFakta 2",
-    "sourceName": "LPSE Kementerian PU",
-    "sourceUrl": "https://lpse.pu.go.id",
-    "practicalImpact": "Dampak praktis bagi BUJK.",
-    "nextSteps": "Periksa dokumen pemilihan.",
+    "readerProblem": "Kontraktor perlu memastikan sinkronisasi dokumen SBU, SKK, dan RKK sebelum unggah penawaran.",
+    "verifiedFacts": "Pengadaan pekerjaan konstruksi terpusat melalui SPSE v5 INAPROC.",
+    "sourceName": "SPSE INAPROC (v5 Terpusat)",
+    "sourceUrl": "https://spse.inaproc.id",
+    "coverImageCredit": "Dokumentasi Redaksi KabarKonstruksi",
+    "coverImageLicense": "Lisensi Internal",
+    "practicalImpact": "Mengurangi risiko gugur administrasi pada tahap evaluasi awal.",
+    "nextSteps": "Periksa kesesuaian subklasifikasi SBU dan masa aktif SKK personel.",
     "pkbPubTrack": "pub"
   }
 ]`;
-const CSV_EXAMPLE = `title,summary,content,categorySlug,regionSlug,batchSlot,sourceName,sourceUrl,pkbPubTrack
-"Judul artikel","Ringkasan","Isi artikel","tender-proyek","pekanbaru","pagi","LPSE Kementerian PU","https://lpse.pu.go.id","pub"`;
+const CSV_EXAMPLE = `title,summary,content,categorySlug,regionSlug,batchSlot,sourceName,sourceUrl,coverImageCredit,coverImageLicense,pkbPubTrack
+"Panduan Kesiapan Tender Pekanbaru","Ringkasan kesiapan dokumen penawaran","<p>Isi artikel lengkap minimal 40 karakter untuk panduan kesiapan dokumen tender di Pekanbaru.</p>","tender-proyek","pekanbaru","pagi","SPSE INAPROC","https://spse.inaproc.id","Dokumentasi Redaksi","Lisensi Internal","pub"`;
 
 export default function AdminArticlesPage() {
   const qs = new URLSearchParams(useSearch());
   const qc = useQueryClient();
   const { toast } = useToast();
+  const [viewMode, setViewMode] = useState<"queue" | "table">("queue");
   const [status, setStatus] = useState(qs.get("status") ?? "");
   const [batch, setBatch] = useState("");
   const [region, setRegion] = useState("");
   const [search, setSearch] = useState("");
+  const [onlyHold, setOnlyHold] = useState(qs.get("status") === "hold");
   const [includeSamples, setIncludeSamples] = useState(true);
   const [selected, setSelected] = useState<number[]>([]);
+  const [activeId, setActiveId] = useState<number | null>(null);
+  const [quickNotes, setQuickNotes] = useState("");
+  const [humanReviewed, setHumanReviewed] = useState(false);
+  const [quickErr, setQuickErr] = useState<{ error?: string; missingFields?: string[]; holdReasons?: string[] } | null>(null);
   const [decision, setDecision] = useState<BatchDecisionInputDecision>("tayang");
   const [batchNotes, setBatchNotes] = useState("");
   const [batchResult, setBatchResult] = useState<BatchDecisionResult | null>(null);
@@ -56,10 +70,19 @@ export default function AdminArticlesPage() {
   const [delId, setDelId] = useState<number | null>(null);
   const [sampleConfirm, setSampleConfirm] = useState<SampleManageInputAction | null>(null);
 
-  const params = { ...(status ? { status } : {}), ...(batch ? { batch } : {}), ...(region ? { region } : {}), ...(search ? { search } : {}), includeSamples };
+  const effectiveStatus = onlyHold ? "hold" : status;
+  const params = {
+    ...(effectiveStatus ? { status: effectiveStatus } : {}),
+    ...(batch ? { batch } : {}),
+    ...(region ? { region } : {}),
+    ...(search ? { search } : {}),
+    includeSamples,
+  };
   const list = useListAdminArticles(params, { query: { queryKey: getListAdminArticlesQueryKey(params) } });
+  const allForCounts = useListAdminArticles({ includeSamples }, { query: { queryKey: getListAdminArticlesQueryKey({ includeSamples }) } });
   const home = useGetPublicHome();
   const batchDecision = useSubmitBatchDecision();
+  const singleDecision = useSubmitEditorialDecision();
   const importer = useImportAdminArticles();
   const exporter = useExportAdminArticles({ query: { enabled: false, queryKey: getExportAdminArticlesQueryKey() } });
   const seed = useSeedSampleArticles();
@@ -67,6 +90,17 @@ export default function AdminArticlesPage() {
   const del = useDeleteAdminArticle();
 
   const items = useMemo(() => list.data ?? [], [list.data]);
+  const activeArticle = useMemo(
+    () => items.find((a) => a.id === activeId) ?? items[0] ?? null,
+    [items, activeId],
+  );
+
+  useEffect(() => {
+    setHumanReviewed(false);
+    setQuickErr(null);
+    setQuickNotes("");
+  }, [activeArticle?.id]);
+
   const refresh = () => {
     qc.invalidateQueries({ queryKey: ["/api/admin/articles"] });
     qc.invalidateQueries({ queryKey: getListAdminArticlesQueryKey() });
@@ -80,6 +114,34 @@ export default function AdminArticlesPage() {
       onSuccess: (r) => { setBatchResult(r); setSelected([]); refresh(); toast({ title: `${r.updatedIds.length} artikel diperbarui`, description: r.skipped.length ? `${r.skipped.length} dilewati` : undefined }); },
       onError: (e) => toast({ title: "Keputusan massal gagal", description: errData(e).error, variant: "destructive" }),
     });
+  };
+
+  const runQuickDecision = (target: EditorialDecisionInputDecision) => {
+    if (!activeArticle) return;
+    setQuickErr(null);
+    singleDecision.mutate(
+      {
+        id: activeArticle.id,
+        data: {
+          decision: target,
+          notes: quickNotes || undefined,
+          humanReviewed: activeArticle.status === "hold" ? humanReviewed : undefined,
+        },
+      },
+      {
+        onSuccess: () => {
+          toast({ title: `Keputusan tersimpan: ${STATUS_LABEL[target] ?? target}`, description: activeArticle.title });
+          setQuickNotes("");
+          setHumanReviewed(false);
+          refresh();
+        },
+        onError: (e) => {
+          const d = errData(e);
+          setQuickErr(d);
+          toast({ title: "Keputusan ditolak", description: d.error, variant: "destructive" });
+        },
+      },
+    );
   };
 
   const doExport = async () => {
@@ -108,16 +170,79 @@ export default function AdminArticlesPage() {
     });
   };
 
+  const allCounts = allForCounts.data ?? [];
+
   return (
     <AdminLayout
-      title="Manajemen Artikel"
+      title="Antrean Persetujuan & Artikel"
       actions={<>
+        <div className="flex border border-foreground/30">
+          <button
+            type="button"
+            onClick={() => setViewMode("queue")}
+            className={`inline-flex items-center gap-1 px-2.5 py-1.5 text-xs font-semibold ${viewMode === "queue" ? "bg-foreground text-background" : "bg-card hover:bg-muted"}`}
+            data-testid="button-view-queue"
+          >
+            <Columns2 className="h-3.5 w-3.5" /> Antrean
+          </button>
+          <button
+            type="button"
+            onClick={() => setViewMode("table")}
+            className={`inline-flex items-center gap-1 px-2.5 py-1.5 text-xs font-semibold ${viewMode === "table" ? "bg-foreground text-background" : "bg-card hover:bg-muted"}`}
+            data-testid="button-view-table"
+          >
+            <Table2 className="h-3.5 w-3.5" /> Tabel
+          </button>
+        </div>
         <Btn variant="outline" onClick={() => { setImportOpen(true); setImportResult(null); }} data-testid="button-open-import"><Upload className="h-4 w-4" /> Impor</Btn>
         <Btn variant="outline" onClick={doExport} disabled={exporter.isFetching} data-testid="button-export"><Download className="h-4 w-4" /> {exporter.isFetching ? "Mengekspor..." : "Ekspor JSON"}</Btn>
         <Link href="/admin/artikel/baru" className="inline-flex items-center gap-1.5 bg-primary px-3 py-1.5 text-sm font-semibold text-primary-foreground" data-testid="link-new-article"><Plus className="h-4 w-4" /> Artikel Baru</Link>
       </>}
     >
       <div className="space-y-5">
+        {/* 4 Batch Tabs (aligned with approval queue prototype) */}
+        <div className="grid grid-cols-2 gap-2 lg:grid-cols-5" data-testid="tabs-batch-queue">
+          <button
+            type="button"
+            onClick={() => setBatch("")}
+            className={`border p-3 text-left transition ${batch === "" ? "border-foreground bg-foreground text-background" : "border-foreground/25 bg-card hover:border-primary"}`}
+          >
+            <div className="flex items-center justify-between font-mono text-[11px] uppercase">
+              <span>Semua Batch</span>
+              <span>{allCounts.length}</span>
+            </div>
+            <p className="mt-1 font-display text-lg font-bold">4 Batch Harian</p>
+            <p className={`text-[11px] ${batch === "" ? "text-background/75" : "text-muted-foreground"}`}>
+              {allCounts.filter((a) => a.status === "menunggu_persetujuan").length} menunggu &middot; {allCounts.filter((a) => a.status === "hold").length} hold
+            </p>
+          </button>
+          {BATCHES.map((b) => {
+            const inB = allCounts.filter((a) => a.batchSlot === b.slot);
+            const wait = inB.filter((a) => a.status === "menunggu_persetujuan").length;
+            const pub = inB.filter((a) => a.status === "tayang").length;
+            const hold = inB.filter((a) => a.status === "hold").length;
+            const active = batch === b.slot;
+            return (
+              <button
+                key={b.slot}
+                type="button"
+                onClick={() => setBatch(b.slot)}
+                data-testid={`tab-batch-${b.slot}`}
+                className={`border p-3 text-left transition ${active ? "border-foreground bg-foreground text-background" : "border-foreground/25 bg-card hover:border-primary"}`}
+              >
+                <div className="flex items-center justify-between font-mono text-[11px] uppercase">
+                  <span>{b.label}</span>
+                  <span>{pub}/5 tayang</span>
+                </div>
+                <p className="mt-1 font-display text-lg font-bold">{b.time} WIB</p>
+                <p className={`text-[11px] ${active ? "text-background/75" : "text-muted-foreground"}`}>
+                  {wait} menunggu &middot; {hold} hold
+                </p>
+              </button>
+            );
+          })}
+        </div>
+
         <Panel title="Kontrol data contoh">
           <div className="flex flex-wrap items-center gap-2">
             <Btn variant="accent" disabled={seed.isPending} onClick={() => seed.mutate(undefined, { onSuccess: (r) => { toast({ title: r.message, description: `${r.affectedCount} artikel` }); refresh(); }, onError: (e) => toast({ title: "Gagal", description: errData(e).error, variant: "destructive" }) })} data-testid="button-seed-samples"><Sprout className="h-4 w-4" /> Isi 20 artikel contoh</Btn>
@@ -129,19 +254,23 @@ export default function AdminArticlesPage() {
         </Panel>
 
         <div className="grid gap-2 sm:grid-cols-2 lg:grid-cols-6">
-          <input className={inputCls + " lg:col-span-2"} placeholder="Cari judul..." value={search} onChange={(e) => setSearch(e.target.value)} data-testid="input-admin-search" />
-          <select className={inputCls} value={status} onChange={(e) => setStatus(e.target.value)} data-testid="select-status">
+          <input className={inputCls + " lg:col-span-2"} placeholder="Cari judul, ringkasan, slug..." value={search} onChange={(e) => setSearch(e.target.value)} data-testid="input-admin-search" />
+          <select className={inputCls} value={effectiveStatus} onChange={(e) => { setOnlyHold(e.target.value === "hold"); setStatus(e.target.value); }} data-testid="select-status">
             <option value="">Semua status</option>
             {Object.entries(STATUS_LABEL).map(([k, v]) => <option key={k} value={k}>{v}</option>)}
-          </select>
-          <select className={inputCls} value={batch} onChange={(e) => setBatch(e.target.value)} data-testid="select-batch">
-            <option value="">Semua batch</option>
-            {BATCHES.map((b) => <option key={b.slot} value={b.slot}>{b.label} {b.time}</option>)}
           </select>
           <select className={inputCls} value={region} onChange={(e) => setRegion(e.target.value)} data-testid="select-region">
             <option value="">Semua wilayah</option>
             {home.data?.regions.map((r) => <option key={r.slug} value={r.slug}>{r.name}</option>)}
           </select>
+          <button
+            type="button"
+            onClick={() => setOnlyHold((v) => !v)}
+            data-testid="button-only-hold"
+            className={`inline-flex items-center justify-center gap-1.5 border px-3 py-1.5 text-xs font-semibold ${onlyHold ? "border-destructive bg-destructive text-destructive-foreground" : "border-foreground/30 bg-card hover:border-destructive"}`}
+          >
+            <AlertTriangle className="h-3.5 w-3.5" /> Hanya Hold
+          </button>
           <label className="flex items-center gap-2 text-sm"><input type="checkbox" checked={includeSamples} onChange={(e) => setIncludeSamples(e.target.checked)} data-testid="checkbox-include-samples" /> Sertakan contoh</label>
         </div>
 
@@ -168,8 +297,158 @@ export default function AdminArticlesPage() {
           </div>
         )}
 
-        {list.isLoading ? <div className="space-y-2">{[0, 1, 2, 3, 4].map((i) => <Skeleton key={i} className="h-12 rounded-none" />)}</div> : list.isError ? <ErrorState onRetry={() => list.refetch()} /> : items.length === 0 ? (
-          <EmptyState title="Belum ada artikel">Buat artikel baru, impor JSON/CSV, atau isi 20 artikel contoh untuk mencoba alur redaksi.</EmptyState>
+        {list.isLoading ? <div className="space-y-2">{[0, 1, 2, 3, 4].map((i) => <Skeleton key={i} className="h-16 rounded-none" />)}</div> : list.isError ? <ErrorState onRetry={() => list.refetch()} /> : items.length === 0 ? (
+          <EmptyState title="Belum ada artikel yang cocok">Longgarkan filter, pindah tab batch, buat artikel baru, atau impor JSON/CSV.</EmptyState>
+        ) : viewMode === "queue" ? (
+          <div className="grid gap-5 lg:grid-cols-[1.1fr_0.9fr] items-start" data-testid="split-approval-queue">
+            {/* Left column: queue cards */}
+            <div className="space-y-2.5">
+              <div className="flex items-center justify-between border-b pb-2 text-xs text-muted-foreground">
+                <label className="flex items-center gap-2 font-medium text-foreground">
+                  <input type="checkbox" checked={allSel} onChange={() => setSelected(allSel ? [] : items.map((a) => a.id))} data-testid="checkbox-select-all" />
+                  Pilih semua ({items.length}) untuk keputusan massal
+                </label>
+                <span className="font-mono text-[11px]">Klik kartu untuk panel bukti</span>
+              </div>
+              {items.map((a) => {
+                const isSelected = activeArticle?.id === a.id;
+                return (
+                  <div
+                    key={a.id}
+                    onClick={() => setActiveId(a.id)}
+                    data-testid={`queue-card-${a.id}`}
+                    className={`cursor-pointer border p-4 transition ${isSelected ? "border-2 border-primary bg-card shadow-sm" : "border-foreground/20 bg-card hover:border-foreground/50"} ${a.status === "hold" ? "border-l-4 border-l-destructive" : ""}`}
+                  >
+                    <div className="flex flex-wrap items-center gap-1.5">
+                      <input
+                        type="checkbox"
+                        checked={selected.includes(a.id)}
+                        onClick={(e) => e.stopPropagation()}
+                        onChange={() => toggle(a.id)}
+                        data-testid={`checkbox-article-${a.id}`}
+                      />
+                      <StatusBadge status={a.status} />
+                      <SampleBadge show={a.isSample} />
+                      <span className="border px-1.5 py-0.5 font-mono text-[10px] uppercase">{BATCH_LABEL[a.batchSlot] ?? a.batchSlot}</span>
+                      <span className="font-mono text-[10px] uppercase text-muted-foreground">{a.regionSlug}</span>
+                    </div>
+                    <h3 className="mt-2 font-display text-lg font-bold leading-snug">{a.title}</h3>
+                    <p className="mt-1 line-clamp-2 text-xs text-muted-foreground">{a.summary}</p>
+                    <div className="mt-2 flex flex-wrap items-center justify-between gap-2 font-mono text-[11px] text-muted-foreground">
+                      <span>Sumber: {a.sourceName ?? "Belum diisi"}</span>
+                      <span>{formatWib(a.scheduledAt)}</span>
+                    </div>
+                    {a.status === "hold" && a.holdReasons.length > 0 && (
+                      <p className="mt-2 border-l-2 border-destructive pl-2 text-xs font-medium text-destructive">Hold: {a.holdReasons.join("; ")}</p>
+                    )}
+                  </div>
+                );
+              })}
+            </div>
+
+            {/* Right sticky panel: Evidence & Quick Decision */}
+            {activeArticle && (
+              <aside className="sticky top-4 space-y-4 border-2 border-foreground bg-card p-5" data-testid="panel-quick-evidence">
+                <div className="flex flex-wrap items-center justify-between gap-2">
+                  <div className="flex flex-wrap items-center gap-1.5">
+                    <StatusBadge status={activeArticle.status} />
+                    <SampleBadge show={activeArticle.isSample} />
+                    <span className="font-mono text-[11px] text-muted-foreground">#{activeArticle.id}</span>
+                  </div>
+                  <Link href={`/admin/artikel/${activeArticle.id}`} className="inline-flex items-center gap-1 border border-foreground/30 px-2.5 py-1 text-xs font-semibold hover:border-primary hover:text-primary" data-testid="link-open-full-editor">
+                    Buka Editor &amp; Medsos <ExternalLink className="h-3 w-3" />
+                  </Link>
+                </div>
+
+                <div>
+                  <p className="font-mono text-[11px] uppercase text-muted-foreground">{activeArticle.categorySlug} &middot; {activeArticle.regionSlug} &middot; {BATCH_LABEL[activeArticle.batchSlot] ?? activeArticle.batchSlot}</p>
+                  <h2 className="mt-1 font-display text-2xl font-bold leading-tight">{activeArticle.title}</h2>
+                  <p className="mt-2 text-sm text-muted-foreground">{activeArticle.summary}</p>
+                </div>
+
+                {activeArticle.status === "hold" && (
+                  <div className="border-l-4 border-destructive bg-[hsl(4_70%_96%)] p-3 text-xs text-destructive">
+                    <p className="font-bold uppercase">Artikel Ditahan (Hold) — Wajib Dibaca Manusia</p>
+                    <ul className="mt-1 list-disc pl-4 space-y-0.5">
+                      {(activeArticle.holdReasons.length ? activeArticle.holdReasons : ["Ditahan oleh aturan redaksi."]).map((r, i) => <li key={i}>{r}</li>)}
+                    </ul>
+                  </div>
+                )}
+
+                <div className="border bg-muted/30 p-3 text-xs space-y-1.5">
+                  <p className="kicker text-primary">Panel Bukti &amp; Syarat Tayang</p>
+                  <p><strong>Sumber:</strong> {activeArticle.sourceName ?? <span className="text-destructive">Belum diisi (wajib)</span>}</p>
+                  {activeArticle.sourceUrl && <p className="break-all"><strong>Tautan:</strong> <a href={activeArticle.sourceUrl} target="_blank" rel="noopener noreferrer" className="text-primary underline">{activeArticle.sourceUrl}</a></p>}
+                  <p><strong>Kredit gambar:</strong> {activeArticle.coverImageCredit ?? <span className="text-destructive">Belum diisi (wajib)</span>}</p>
+                  <p><strong>Lisensi gambar:</strong> {activeArticle.coverImageLicense ?? <span className="text-destructive">Belum diisi (wajib)</span>}</p>
+                  <p><strong>Fakta terverifikasi:</strong> {activeArticle.verifiedFacts || "Belum diisi"}</p>
+                  <div className="flex flex-wrap gap-2 pt-1 font-mono text-[10px]">
+                    <span className={`inline-flex items-center gap-1 px-1.5 py-0.5 ${activeArticle.sourceName ? "bg-[hsl(150_55%_92%)] text-[hsl(150_60%_24%)]" : "bg-destructive/15 text-destructive"}`}>
+                      <CheckCircle2 className="h-3 w-3" /> Sumber
+                    </span>
+                    <span className={`inline-flex items-center gap-1 px-1.5 py-0.5 ${activeArticle.coverImageCredit && activeArticle.coverImageLicense ? "bg-[hsl(150_55%_92%)] text-[hsl(150_60%_24%)]" : "bg-destructive/15 text-destructive"}`}>
+                      <CheckCircle2 className="h-3 w-3" /> Kredit &amp; Lisensi
+                    </span>
+                    <span className={`inline-flex items-center gap-1 px-1.5 py-0.5 ${activeArticle.content.length >= 40 ? "bg-[hsl(150_55%_92%)] text-[hsl(150_60%_24%)]" : "bg-destructive/15 text-destructive"}`}>
+                      <CheckCircle2 className="h-3 w-3" /> Isi &ge; 40 karakter
+                    </span>
+                  </div>
+                </div>
+
+                {activeArticle.status === "hold" && (
+                  <label className="flex items-start gap-2 border border-destructive/40 bg-card p-2.5 text-xs">
+                    <input
+                      type="checkbox"
+                      checked={humanReviewed}
+                      onChange={(e) => setHumanReviewed(e.target.checked)}
+                      className="mt-0.5"
+                      data-testid="checkbox-quick-human-reviewed"
+                    />
+                    <span>Saya telah membaca naskah dan memverifikasi sumber/lisensi secara langsung sebagai manusia.</span>
+                  </label>
+                )}
+
+                <Field label="Catatan keputusan redaksi">
+                  <textarea
+                    className={inputCls + " h-16 text-xs"}
+                    placeholder="Tulis alasan keputusan (tersimpan di riwayat audit database)..."
+                    value={quickNotes}
+                    onChange={(e) => setQuickNotes(e.target.value)}
+                    data-testid="input-quick-decision-notes"
+                  />
+                </Field>
+
+                {quickErr && (
+                  <div className="border-l-4 border-destructive bg-[hsl(4_70%_96%)] p-2.5 text-xs text-destructive" data-testid="box-quick-error">
+                    <p className="font-semibold">{quickErr.error}</p>
+                    {quickErr.missingFields && quickErr.missingFields.length > 0 && (
+                      <p className="mt-1">Field kurang: {quickErr.missingFields.join(", ")}</p>
+                    )}
+                  </div>
+                )}
+
+                <div className="grid grid-cols-2 gap-2">
+                  <Btn
+                    variant="primary"
+                    disabled={singleDecision.isPending || (activeArticle.status === "hold" && !humanReviewed)}
+                    onClick={() => runQuickDecision("tayang")}
+                    data-testid="button-quick-tayang"
+                  >
+                    Tayang
+                  </Btn>
+                  <Btn variant="outline" disabled={singleDecision.isPending} onClick={() => runQuickDecision("pending")} data-testid="button-quick-pending">
+                    Pending
+                  </Btn>
+                  <Btn variant="outline" disabled={singleDecision.isPending} onClick={() => runQuickDecision("revisi")} data-testid="button-quick-revisi">
+                    Revisi
+                  </Btn>
+                  <Btn variant="danger" disabled={singleDecision.isPending} onClick={() => runQuickDecision("tolak")} data-testid="button-quick-tolak">
+                    Tolak
+                  </Btn>
+                </div>
+              </aside>
+            )}
+          </div>
         ) : (
           <div className="overflow-x-auto border bg-card">
             <table className="w-full text-sm">

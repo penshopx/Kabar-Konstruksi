@@ -1,6 +1,6 @@
-import { useEffect, useMemo, type ReactNode } from "react";
+import { useEffect, useMemo, useState, type ReactNode } from "react";
 import { Link, useParams } from "wouter";
-import { ArrowUpRight, ExternalLink } from "lucide-react";
+import { ArrowUpRight, CheckCircle2, Clock, ExternalLink, FileWarning } from "lucide-react";
 import { useGetPublicArticleBySlug, getGetPublicArticleBySlugQueryKey } from "@workspace/api-client-react";
 import { PublicLayout } from "@/components/site/public-layout";
 import { RowCard } from "@/components/site/article-card";
@@ -26,11 +26,34 @@ function Lines({ text }: { text?: string | null }) {
   return <ul className="space-y-1.5">{ls.map((l, i) => <li key={i} className="flex gap-2"><span className="mt-2 h-1.5 w-1.5 shrink-0 bg-current" />{l}</li>)}</ul>;
 }
 
+const FONT_STEPS = [0.98, 1.08, 1.18, 1.28, 1.4] as const;
+
 export default function ArticlePage() {
   const { slug = "" } = useParams<{ slug: string }>();
   const { data, isLoading, isError, error, refetch } = useGetPublicArticleBySlug(slug, { query: { enabled: !!slug, queryKey: getGetPublicArticleBySlugQueryKey(slug) } });
   const a = data?.article;
   const body = useMemo(() => (a ? sanitizeHtml(a.content) : ""), [a]);
+  const [fontIdx, setFontIdx] = useState(2);
+  const [progress, setProgress] = useState(0);
+
+  const readMinutes = useMemo(() => {
+    if (!a) return 1;
+    const plain = `${a.title} ${a.summary} ${a.content} ${a.readerProblem} ${a.verifiedFacts} ${a.practicalImpact} ${a.nextSteps}`.replace(/<[^>]+>/g, " ");
+    const words = plain.trim().split(/\s+/).filter(Boolean).length;
+    return Math.max(1, Math.ceil(words / 200));
+  }, [a]);
+
+  useEffect(() => {
+    const onScroll = () => {
+      const doc = document.documentElement;
+      const max = doc.scrollHeight - doc.clientHeight;
+      if (max <= 0) { setProgress(0); return; }
+      setProgress(Math.min(100, Math.max(0, (window.scrollY / max) * 100)));
+    };
+    window.addEventListener("scroll", onScroll, { passive: true });
+    onScroll();
+    return () => window.removeEventListener("scroll", onScroll);
+  }, [slug]);
 
   useEffect(() => {
     if (!a) return;
@@ -61,6 +84,10 @@ export default function ArticlePage() {
 
   return (
     <PublicLayout>
+      <div className="fixed inset-x-0 top-0 z-50 h-[3px] bg-transparent" aria-hidden="true">
+        <div className="h-full bg-accent transition-[width] duration-75" style={{ width: `${progress}%` }} data-testid="bar-reading-progress" />
+      </div>
+
       <div className="mx-auto max-w-7xl px-4 py-8">
         {isLoading ? (
           <div className="mx-auto max-w-3xl space-y-4"><Skeleton className="h-4 w-40 rounded-none" /><Skeleton className="h-14 w-full rounded-none" /><Skeleton className="aspect-[16/9] w-full rounded-none" /><Skeleton className="h-40 w-full rounded-none" /></div>
@@ -76,7 +103,7 @@ export default function ArticlePage() {
                 <span>/</span>
                 <Link href={`/wilayah/${a.regionSlug}`} className="hover:underline" data-testid="link-article-region">{a.regionName}</Link>
                 <span>/</span>
-                <span>Batch {a.batchLabel}</span>
+                <span>{a.batchLabel}</span>
                 {a.pkbPubTrack !== "none" && <span className="bg-accent px-1.5 py-0.5 text-accent-foreground">{TRACK_LABEL[a.pkbPubTrack] ?? a.pkbPubTrack}</span>}
               </nav>
               {a.isSample && (
@@ -87,9 +114,41 @@ export default function ArticlePage() {
               )}
               <h1 className="mt-4 font-display text-4xl font-extrabold leading-[1.06] tracking-tight md:text-[3.2rem]" data-testid="text-article-title">{a.title}</h1>
               <p className="mt-4 font-display text-xl leading-relaxed text-foreground/75">{a.summary}</p>
-              <div className="mt-5 flex flex-wrap gap-x-6 gap-y-1 border-y py-3 font-mono text-xs">
-                <span>Oleh <strong>{a.authorName}</strong></span>
-                <span data-testid="text-article-time">{a.publishedAt ? `Tayang ${formatWib(a.publishedAt)}` : `Dijadwalkan ${formatWib(a.scheduledAt)}`}</span>
+
+              <div className="mt-5 flex flex-wrap items-center justify-between gap-3 border-y py-3 font-mono text-xs">
+                <div className="flex flex-wrap items-center gap-x-5 gap-y-1.5">
+                  <span>Oleh <strong>{a.authorName}</strong></span>
+                  <span data-testid="text-article-time">{a.publishedAt ? `Tayang ${formatWib(a.publishedAt)}` : `Dijadwalkan ${formatWib(a.scheduledAt)}`}</span>
+                  <span className="inline-flex items-center gap-1 text-muted-foreground" data-testid="text-read-time"><Clock className="h-3.5 w-3.5" />{readMinutes} menit baca</span>
+                  {a.verificationStatus === "terverifikasi" && (
+                    <span className="inline-flex items-center gap-1 bg-[hsl(150_55%_92%)] px-2 py-0.5 font-semibold text-[hsl(150_60%_24%)]" data-testid="badge-verified">
+                      <CheckCircle2 className="h-3.5 w-3.5" /> Lolos verifikasi redaksi
+                    </span>
+                  )}
+                </div>
+                <div className="flex items-center gap-1.5" aria-label="Pengatur ukuran teks">
+                  <span className="text-[11px] text-muted-foreground">Ukuran teks</span>
+                  <button
+                    type="button"
+                    onClick={() => setFontIdx((i) => Math.max(0, i - 1))}
+                    disabled={fontIdx === 0}
+                    className="border border-foreground/30 bg-card px-2 py-1 font-sans text-xs font-bold hover:border-primary disabled:opacity-40"
+                    data-testid="button-font-down"
+                    aria-label="Perkecil ukuran teks"
+                  >
+                    A-
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => setFontIdx((i) => Math.min(FONT_STEPS.length - 1, i + 1))}
+                    disabled={fontIdx === FONT_STEPS.length - 1}
+                    className="border border-foreground/30 bg-card px-2 py-1 font-sans text-xs font-bold hover:border-primary disabled:opacity-40"
+                    data-testid="button-font-up"
+                    aria-label="Perbesar ukuran teks"
+                  >
+                    A+
+                  </button>
+                </div>
               </div>
 
               {a.coverImageUrl && (
@@ -104,24 +163,35 @@ export default function ArticlePage() {
 
               <div className="mt-8"><Box label="Masalah Pembaca" testId="box-reader-problem"><Lines text={a.readerProblem} /></Box></div>
 
-              <div className="article-body mt-8 font-display text-[1.18rem] leading-[1.75]" data-testid="text-article-body" dangerouslySetInnerHTML={{ __html: body }} />
+              <div
+                className="article-body mt-8 font-display leading-[1.78] transition-[font-size] duration-150"
+                style={{ fontSize: `${FONT_STEPS[fontIdx]}rem` }}
+                data-testid="text-article-body"
+                dangerouslySetInnerHTML={{ __html: body }}
+              />
 
               <div className="mt-10 space-y-4">
                 <Box label="Fakta Terverifikasi" tone="fact" testId="box-verified-facts"><Lines text={a.verifiedFacts} /></Box>
-                <Box label="Sumber" tone="fact" testId="box-source">
+                <Box label="Sumber & Verifikasi" tone="fact" testId="box-source">
                   <div className="flex flex-wrap items-center gap-2">
                     <span className="font-semibold">{a.sourceName ?? "Sumber belum dicantumkan"}</span>
                     <TierBadge tier={a.sourceTier} />
                     <span className="border border-foreground/30 px-1.5 py-0.5 font-mono text-[10px] uppercase">Status: {a.verificationStatus}</span>
                   </div>
                   {a.sourceUrl && <a href={a.sourceUrl} target="_blank" rel="noopener noreferrer" className="mt-2 inline-flex items-center gap-1 break-all text-sm text-primary underline" data-testid="link-source">{a.sourceUrl} <ExternalLink className="h-3 w-3 shrink-0" /></a>}
+                  <p className="mt-2 text-xs text-muted-foreground">Kredit visual: {a.coverImageCredit ?? "Belum dicantumkan"} &middot; Lisensi: {a.coverImageLicense ?? "Belum dicantumkan"}</p>
                 </Box>
                 <Box label="Dampak Praktis" tone="action" testId="box-impact"><Lines text={a.practicalImpact} /></Box>
                 <Box label="Langkah Berikutnya" tone="action" testId="box-next-steps"><Lines text={a.nextSteps} /></Box>
                 {a.pkbPubNote && <Box label="Catatan PKB-PUB" testId="box-pkb-note"><p>{a.pkbPubNote}</p><p className="mt-2 text-xs text-muted-foreground">Membaca artikel ini tidak otomatis terhitung sebagai pemenuhan PKB/PUB terverifikasi.</p></Box>}
               </div>
 
-              <p className="mt-10 border-t pt-4 text-xs text-muted-foreground">Menemukan kekeliruan? Baca <Link href="/halaman/kebijakan-koreksi" className="underline">Kebijakan Koreksi</Link> kami.</p>
+              <div className="mt-10 flex items-start gap-3 border border-foreground/20 bg-card p-4 text-xs text-muted-foreground" data-testid="box-correction">
+                <FileWarning className="mt-0.5 h-4 w-4 shrink-0 text-primary" />
+                <div className="leading-relaxed">
+                  <strong className="text-foreground">Mekanisme Koreksi &amp; Hak Jawab:</strong> Menemukan kekeliruan fakta, angka, rujukan regulasi, atau nama lembaga? Laporkan disertai dokumen rujukan melalui halaman <Link href="/halaman/kebijakan-koreksi" className="font-semibold text-primary underline">Kebijakan Koreksi</Link> atau <Link href="/halaman/kontak" className="font-semibold text-primary underline">Kontak Redaksi</Link>. Perbaikan selalu ditampilkan secara transparan, bukan disunting diam-diam.
+                </div>
+              </div>
             </article>
 
             <aside className="space-y-8">
