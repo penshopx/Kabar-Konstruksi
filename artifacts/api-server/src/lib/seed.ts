@@ -20,7 +20,10 @@ const DEFAULT_PAGES = [
     subtitle: "Media online harian independen bidang bisnis dan profesi konstruksi Indonesia",
     content: `KabarKonstruksi adalah media online harian yang berfokus pada bisnis konstruksi, kepatuhan badan usaha jasa konstruksi (BUJK), pengembangan kompetensi tenaga kerja konstruksi (SKK), pengadaan/tender, regulasi, serta keselamatan dan mutu konstruksi di Indonesia.
 
-Editorial KabarKonstruksi berdiri mandiri dan terpisah dari Gustafta. Setiap artikel disusun dengan prinsip jurnalisme netral, fakta terverifikasi, penyebutan sumber yang jelas, dampak praktis bagi pembaca, serta langkah konkret yang dapat ditindaklanjuti. Tautan ke layanan atau produk Gustafta ditampilkan secara terpisah dan wajar hanya bila relevan dengan topik bacaan — bukan advertorial terselubung.
+Editorial KabarKonstruksi berdiri mandiri dan terpisah dari Gustafta. Setiap artikel disusun dengan prinsip jurnalisme netral, fakta terverifikasi, penyebutan sumber yang jelas, dampak praktis bagi pembaca, serta langkah konkret yang dapat ditindaklanjuti. Orientasi pengenalan produk Gustafta dijalankan lewat pilihan topik yang relevan dan tautan terkait yang terpisah secara visual — bukan advertorial terselubung, tanpa janji kelulusan sertifikasi, dan tanpa mengarang harga atau klaim hasil.
+
+Transparansi Redaksi & Pengawasan Manusia:
+Proses riset, pengumpulan rujukan, dan penyusunan draf dapat dibantu alur kerja terstruktur dan sistem AI pada fase pengembangan berikutnya, tetapi seluruh pemeriksaan fakta terhadap sumber primer (Tier 1/Tingkat A), penyuntingan, peninjauan artikel Hold/sensitif, serta keputusan tayang tetap berada di bawah kendali dan tanggung jawab manusia (Redaksi KabarKonstruksi).
 
 ${SUPPORTER_LINE}
 - ${ASPEKINDO_FULL}
@@ -28,8 +31,8 @@ ${SUPPORTER_LINE}
 
 Catatan editorial: Dukungan organisasi di atas bukan byline artikel dan tidak mengubah independensi maupun tanggung jawab editorial KabarKonstruksi.
 
-Ritme Publikasi Harian:
-Redaksi menargetkan 4 batch harian (Pagi 08.00 WIB, Siang 12.00 WIB, Sore 16.00 WIB, dan Malam 19.30 WIB) dengan target 5 artikel per batch atau 20 artikel per hari, mencakup 10 wilayah prioritas konstruksi Indonesia termasuk Pekanbaru.`,
+Ritme Publikasi & Rencana Alamat Portal:
+Redaksi menargetkan 4 batch harian (Pagi 08.00 WIB, Siang 12.00 WIB, Sore 16.00 WIB, dan Malam 19.30 WIB) dengan target 5 artikel per batch atau 20 artikel per hari, mencakup 10 wilayah prioritas konstruksi Indonesia termasuk Pekanbaru. Rencana alamat portal mencakup kabarkonstruksi.gustafta.my.id dan kabarkonstruksi.aspekindo.id; pengaturan DNS serta alamat utama (canonical) belum diputuskan dan dapat dikonfigurasi melalui variabel lingkungan tanpa mengubah kode. Pengelolaan media sosial Facebook dan Instagram dilakukan secara manual oleh redaksi (tidak terhubung otomatis).`,
   },
   {
     slug: "redaksi-etika",
