@@ -11,6 +11,8 @@ import { cn } from "@/lib/utils";
 
 export default function HomePage() {
   const { data, isLoading, isError, refetch } = useGetPublicHome({ query: { queryKey: getGetPublicHomeQueryKey() } });
+  const publishedTotal = data?.batches.reduce((sum, batch) => sum + batch.publishedCount, 0) ?? 0;
+  const dailyTarget = data?.batches.reduce((sum, batch) => sum + batch.targetCount, 0) ?? 0;
 
   useEffect(() => {
     applySeo({
@@ -51,7 +53,9 @@ export default function HomePage() {
                 );
               })}
             </section>
-            <p className="-mt-6 mb-8 font-mono text-[11px] text-muted-foreground">Target redaksi: 20 artikel/hari, 5 per batch. Angka di atas adalah artikel yang benar-benar sudah tayang, langsung dari sistem.</p>
+            <p className="-mt-6 mb-8 font-mono text-[11px] text-muted-foreground" data-testid="text-daily-published-target">
+              Total terbit saat ini: <strong className="text-foreground">{publishedTotal} dari {dailyTarget}</strong> artikel target harian. Angka pada tiap batch menunjukkan jumlah artikel tayang dibanding target batch tersebut, langsung dari sistem.
+            </p>
 
             {/* Headline + latest */}
             <section className="grid gap-10 lg:grid-cols-[1.6fr_1fr]">

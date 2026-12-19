@@ -46,7 +46,7 @@ export function PublicLayout({ children }: { children: ReactNode }) {
       <header className="border-b bg-background/95 backdrop-blur">
         <div className="mx-auto max-w-7xl px-4">
           <div className="flex items-center justify-between gap-4 py-4 md:py-6">
-            <button className="md:hidden" onClick={() => setOpen((v) => !v)} data-testid="button-menu" aria-label="Menu">
+            <button className="md:hidden" onClick={() => setOpen((v) => !v)} data-testid="button-menu" aria-label="Menu" aria-expanded={open} aria-controls="public-mobile-navigation">
               {open ? <X className="h-6 w-6" /> : <Menu className="h-6 w-6" />}
             </button>
             <Link href="/" data-testid="link-home" className="group flex flex-col items-center md:items-start">
@@ -69,7 +69,7 @@ export function PublicLayout({ children }: { children: ReactNode }) {
               <Search className="h-5 w-5" />
             </Link>
           </div>
-          <nav className="rule-double hidden items-center gap-0.5 overflow-x-auto py-2 text-[13px] font-semibold md:flex">
+          <nav aria-label="Navigasi kategori dan rubrik" className="rule-double hidden flex-wrap items-center gap-x-0.5 gap-y-1 py-2 text-[13px] font-semibold md:flex" data-testid="nav-public-categories">
             {(data?.categories ?? []).map((c) => (
               <Link key={c.slug} href={`/kategori/${c.slug}`} data-testid={`link-category-${c.slug}`} className="whitespace-nowrap px-2 py-1 hover:bg-primary hover:text-primary-foreground">
                 {c.name}
@@ -79,7 +79,7 @@ export function PublicLayout({ children }: { children: ReactNode }) {
             <Link href="/pkb-pub" data-testid="link-pkb-pub" className="whitespace-nowrap bg-accent px-2.5 py-1 text-accent-foreground">PKB-PUB</Link>
             <Link href="/pipeline" data-testid="link-pipeline" className="whitespace-nowrap px-2 py-1 hover:bg-primary hover:text-primary-foreground">Pipeline</Link>
           </nav>
-          <div className="hidden items-center gap-3 overflow-x-auto border-t py-1.5 font-mono text-[11px] uppercase tracking-wider md:flex">
+          <div className="hidden flex-wrap items-center gap-x-3 gap-y-1 border-t py-1.5 font-mono text-[11px] uppercase tracking-wider md:flex" data-testid="nav-public-regions">
             <span className="text-muted-foreground">Wilayah:</span>
             {(data?.regions ?? []).map((r) => (
               <Link key={r.slug} href={`/wilayah/${r.slug}`} data-testid={`link-region-${r.slug}`} className="whitespace-nowrap hover:text-primary">{r.name}</Link>
@@ -87,7 +87,7 @@ export function PublicLayout({ children }: { children: ReactNode }) {
           </div>
         </div>
         {open && (
-          <div className="border-t bg-card px-4 pb-6 md:hidden rise">
+          <div id="public-mobile-navigation" className="border-t bg-card px-4 pb-6 md:hidden rise">
             <form onSubmit={submit} className="mt-4 flex items-center border-b-2 border-foreground">
               <Search className="h-4 w-4" />
               <input value={q} onChange={(e) => setQ(e.target.value)} placeholder="Cari berita..." className="flex-1 bg-transparent px-2 py-2 outline-none" data-testid="input-quick-search-mobile" />
