@@ -43,7 +43,7 @@ router.post("/auth/login", (req, res) => {
     return;
   }
 
-  setSessionCookie(res, user);
+  setSessionCookie(req, res, user);
   req.log.info({ username: user.username, role: user.role }, "Editorial user signed in");
   res.json({
     authenticated: true,
@@ -53,8 +53,8 @@ router.post("/auth/login", (req, res) => {
   });
 });
 
-router.post("/auth/logout", (_req, res) => {
-  clearSessionCookie(res);
+router.post("/auth/logout", (req, res) => {
+  clearSessionCookie(req, res);
   res.json({ success: true, message: "Sesi redaksi telah diakhiri." });
 });
 

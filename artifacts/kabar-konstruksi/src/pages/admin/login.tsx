@@ -60,7 +60,7 @@ export default function AdminLoginPage() {
           )}
 
           <form onSubmit={submit} className="mt-6 space-y-4">
-            <Field label="Nama pengguna"><input className={inputCls + " py-2.5"} value={username} onChange={(e) => setUsername(e.target.value)} autoComplete="username" required data-testid="input-username" /></Field>
+            <Field label="Nama pengguna" hint="Default: admin (bukan alamat email, kecuali ADMIN_USERNAME disetel)"><input className={inputCls + " py-2.5"} placeholder="admin" value={username} onChange={(e) => setUsername(e.target.value)} autoComplete="off" required data-testid="input-username" /></Field>
             <Field label="Kata sandi"><input type="password" className={inputCls + " py-2.5"} value={password} onChange={(e) => setPassword(e.target.value)} autoComplete="current-password" required data-testid="input-password" /></Field>
             {err && <p className="border-l-4 border-destructive bg-[hsl(4_70%_96%)] p-2.5 text-sm text-destructive" data-testid="text-login-error">{err}</p>}
             <button type="submit" disabled={login.isPending || !!notConfigured} className="flex w-full items-center justify-center gap-2 bg-primary py-3 font-semibold text-primary-foreground disabled:opacity-50" data-testid="button-login">

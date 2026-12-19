@@ -98,22 +98,30 @@ function verifyToken(token: string): SessionUser | null {
   }
 }
 
-export function setSessionCookie(res: Response, user: SessionUser): void {
+function isHttpsRequest(req: Request): boolean {
+  const xfProto = req.headers["x-forwarded-proto"];
+  const proto = Array.isArray(xfProto) ? xfProto[0] : xfProto;
+  return req.secure || proto?.split(",")[0]?.trim() === "https" || process.env["NODE_ENV"] === "production";
+}
+
+export function setSessionCookie(req: Request, res: Response, user: SessionUser): void {
   const token = signToken({ user, exp: Date.now() + SESSION_TTL_MS });
+  const https = isHttpsRequest(req);
   res.cookie(COOKIE_NAME, token, {
     httpOnly: true,
-    sameSite: "lax",
-    secure: process.env["NODE_ENV"] === "production",
+    sameSite: https ? "none" : "lax",
+    secure: https,
     maxAge: SESSION_TTL_MS,
     path: "/",
   });
 }
 
-export function clearSessionCookie(res: Response): void {
+export function clearSessionCookie(req: Request, res: Response): void {
+  const https = isHttpsRequest(req);
   res.clearCookie(COOKIE_NAME, {
     httpOnly: true,
-    sameSite: "lax",
-    secure: process.env["NODE_ENV"] === "production",
+    sameSite: https ? "none" : "lax",
+    secure: https,
     path: "/",
   });
 }
