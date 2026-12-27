@@ -63,6 +63,96 @@ import {
 
 const router: IRouter = Router();
 
+function normalizeImportValue(value: unknown): string {
+  return String(value ?? "").trim().toLocaleLowerCase("id-ID");
+}
+
+function resolveCategorySlug(value: unknown): string | null {
+  const normalized = normalizeImportValue(value);
+  return CATEGORIES.find(
+    (category) =>
+      category.slug.toLocaleLowerCase("id-ID") === normalized ||
+      category.name.toLocaleLowerCase("id-ID") === normalized,
+  )?.slug ?? null;
+}
+
+function resolveRegionSlug(value: unknown): string | null {
+  const normalized = normalizeImportValue(value);
+  return REGIONS.find(
+    (region) =>
+      region.slug.toLocaleLowerCase("id-ID") === normalized ||
+      region.name.toLocaleLowerCase("id-ID") === normalized,
+  )?.slug ?? null;
+}
+
+function resolveBatchSlot(value: unknown): string | null {
+  const normalized = normalizeImportValue(value).replace(/^batch\s+/, "");
+  return BATCHES.find(
+    (batch) =>
+      batch.slot === normalized ||
+      batch.label.replace(/^Batch\s+/i, "").toLocaleLowerCase("id-ID") === normalized,
+  )?.slot ?? null;
+}
+
+function resolveImportStatus(value: unknown): string | null {
+  const normalized = normalizeImportValue(value).replace(/\s+/g, "_");
+  const aliases: Record<string, string> = {
+    draft: "draft",
+    "menunggu_persetujuan": "menunggu_persetujuan",
+    "menunggu_persetujuan_redaksi": "menunggu_persetujuan",
+    pending: "pending",
+    revisi: "revisi",
+    tolak: "tolak",
+    hold: "hold",
+    tayang: "tayang",
+  };
+  return aliases[normalized] ?? null;
+}
+
+function parseImportBoolean(value: unknown): boolean | null {
+  if (typeof value === "boolean") return value;
+  if (typeof value === "number") return value === 1 ? true : value === 0 ? false : null;
+  if (typeof value === "string") {
+    const normalized = value.trim().toLocaleLowerCase("id-ID");
+    if (["true", "1", "yes", "ya"].includes(normalized)) return true;
+    if (["false", "0", "no", "tidak", ""].includes(normalized)) return false;
+  }
+  return null;
+}
+
+function parseImportStringList(value: unknown): string[] | null {
+  if (value == null || value === "") return [];
+  if (Array.isArray(value) && value.every((item) => typeof item === "string")) {
+    return value.map((item) => item.trim()).filter(Boolean);
+  }
+  if (typeof value === "string") {
+    return value.split(/\r?\n/).map((item) => item.trim()).filter(Boolean);
+  }
+  return null;
+}
+
+function resolvePkbPubTrack(value: unknown): "none" | "pkb" | "pub" | null {
+  const normalized = normalizeImportValue(value);
+  if (!normalized || normalized.includes("tidak ada") || normalized === "none") return "none";
+  const hasPkb = normalized.includes("pkb");
+  const hasPub = normalized.includes("pub");
+  if (hasPkb === hasPub) return null;
+  return hasPkb ? "pkb" : "pub";
+}
+
+const RELATED_PRODUCT_IMPORT_ALIASES: Record<string, string> = {
+  "cek kesiapan sbu gustafta": "cek-kesiapan-sbu",
+  "lms pkb gustafta": "lms-pkb-asdamkindo",
+  "lms pub gustafta": "lms-pub-aspekindo",
+  "smap gustafta": "lms-smap-bujk",
+};
+
+class ImportSlugConflictError extends Error {
+  constructor(readonly slugs: string[]) {
+    super(`Slug sudah digunakan: ${slugs.join(", ")}`);
+  }
+}
+
 // All /admin routes require authenticated Admin or Editor session
 router.use("/admin", requireAuth);
 
@@ -260,6 +350,9 @@ router.post("/admin/articles", async (req, res) => {
         verifiedFacts: input.verifiedFacts?.trim() || "",
         sourceName: input.sourceName?.trim() || null,
         sourceUrl: input.sourceUrl?.trim() || null,
+        sourceDate: input.sourceDate?.trim() || null,
+        holdRisk: input.holdRisk?.trim() || null,
+        wordCount: input.wordCount ?? null,
         sourceId: input.sourceId ?? null,
         verificationStatus: input.verificationStatus || (input.sourceName ? "perlu_verifikasi" : "sinyal_awal"),
         practicalImpact: input.practicalImpact?.trim() || "",
@@ -328,127 +421,219 @@ router.post("/admin/articles/import", async (req, res) => {
       }
     }
 
-    const existing = await db
-      .select({ title: articlesTable.title, slug: articlesTable.slug })
-      .from(articlesTable);
-    const existingSlugs = new Set(existing.map((e) => e.slug));
-    const existingTitles = existing.map((e) => e.title);
+    if (rawItems.length === 0 || rawItems.some((item) => !item || typeof item !== "object" || Array.isArray(item))) {
+      res.status(400).json({ error: "Impor harus berisi satu atau lebih objek artikel." });
+      return;
+    }
 
-    let importedCount = 0;
-    let pendingCount = 0;
-    let holdCount = 0;
+    const [existing, products] = await Promise.all([
+      db.select({ title: articlesTable.title, slug: articlesTable.slug }).from(articlesTable),
+      db.select().from(relatedProductsTable),
+    ]);
+    const existingSlugs = new Set(existing.map((article) => article.slug));
+    const seenSlugs = new Set<string>();
+    const existingTitles = existing.map((article) => article.title);
     const errors: string[] = [];
-
-    const validCategorySlugs = new Set(CATEGORIES.map((c) => c.slug));
-    const validRegionSlugs = new Set(REGIONS.map((r) => r.slug));
-    const validBatches = new Set(["pagi", "siang", "sore", "malam"]);
+    const importRows: Array<typeof articlesTable.$inferInsert> = [];
+    const productBySlug = new Map(products.map((product) => [product.slug, product]));
+    const textValue = (value: unknown) =>
+      Array.isArray(value) ? value.map((part) => String(part)).join("\n").trim() : String(value ?? "").trim();
 
     for (let i = 0; i < rawItems.length; i++) {
       const item = rawItems[i];
-      const title = String(item.title ?? item.judul ?? "").trim();
-      if (!title) {
-        errors.push(`Baris ${i + 1}: judul kosong, dilewati.`);
-        continue;
+      const rowLabel = `Artikel ${i + 1}`;
+      const title = textValue(item.title ?? item.judul);
+      const summary = textValue(item.summary ?? item.ringkasan);
+      const rawContent = textValue(item.content ?? item.body ?? item.isi);
+      const content = sanitizeHtml(rawContent);
+      const slugInput = textValue(item.slug);
+      const slug = slugify(slugInput || title);
+      const categorySlug = resolveCategorySlug(item.categorySlug ?? item.category ?? item.kategori);
+      const regionSlug = resolveRegionSlug(item.regionSlug ?? item.region ?? item.wilayah);
+      const batchSlot = resolveBatchSlot(item.batchSlot ?? item.batch);
+      const status = resolveImportStatus(item.status ?? item.statusLabel ?? "menunggu_persetujuan");
+      const suppliedHoldReasons = parseImportStringList(item.holdReasons);
+      const isSample = parseImportBoolean(item.isExample ?? item.isSample ?? false);
+      const isFeatured = parseImportBoolean(item.isFeatured ?? false);
+      const pkbPubTrack = resolvePkbPubTrack(item.pkbPubTrack ?? item.pkbPubTrackLabel);
+      const rawDate = item.scheduledAt ?? item.jadwal_terbit;
+      const scheduledAt = rawDate ? new Date(String(rawDate)) : null;
+      const sourceName = textValue(item.sourceName ?? item.sumber) || null;
+      const sourceUrl = textValue(item.sourceUrl ?? item.tautan_sumber) || null;
+      const coverImageCredit = textValue(item.coverImageCredit ?? item.kredit_gambar) || null;
+      const coverImageLicense = textValue(item.coverImageLicense ?? item.lisensi_gambar) || null;
+      const wordCountRaw = item.wordCount;
+      const wordCount =
+        wordCountRaw == null || wordCountRaw === ""
+          ? null
+          : typeof wordCountRaw === "number" && Number.isInteger(wordCountRaw) && wordCountRaw >= 0
+            ? wordCountRaw
+            : null;
+      const verifiedFacts = textValue(item.verifiedFacts ?? item.fakta_terverifikasi);
+      const readerProblem = textValue(item.readerProblem ?? item.masalah_pembaca);
+      const practicalImpact = textValue(item.practicalImpact ?? item.dampak_praktis);
+      const nextSteps = textValue(item.nextSteps ?? item.langkah_berikutnya);
+      const sourceDate = textValue(item.sourceDate) || null;
+      const holdRisk = textValue(item.holdRisk) || null;
+      const relatedProductInput = textValue(item.relatedProduct ?? item.relatedProductSlug ?? item.produk_terkait);
+      const directProductId = item.relatedProductId;
+      let relatedProductId: number | null = null;
+
+      if (typeof directProductId === "number" && Number.isInteger(directProductId)) {
+        const product = products.find((candidate) => candidate.id === directProductId && candidate.isActive);
+        if (!product) errors.push(`${rowLabel}: produk terkait ID ${directProductId} tidak aktif atau tidak ditemukan.`);
+        else relatedProductId = product.id;
+      } else if (relatedProductInput) {
+        const normalizedProduct = normalizeImportValue(relatedProductInput);
+        const productSlug =
+          RELATED_PRODUCT_IMPORT_ALIASES[normalizedProduct] ??
+          (productBySlug.has(relatedProductInput) ? relatedProductInput : null);
+        const product =
+          (productSlug ? productBySlug.get(productSlug) : undefined) ??
+          products.find((candidate) => normalizeImportValue(candidate.name) === normalizedProduct);
+        if (!product || !product.isActive) {
+          errors.push(`${rowLabel}: produk terkait "${relatedProductInput}" tidak cocok dengan produk aktif.`);
+        } else {
+          relatedProductId = product.id;
+        }
       }
 
-      const summary = String(item.summary ?? item.ringkasan ?? "").trim();
-      const content = sanitizeHtml(String(item.content ?? item.isi ?? "").trim());
-      const rawCategory = String(item.categorySlug ?? item.kategori ?? "nasional").trim();
-      const rawRegion = String(item.regionSlug ?? item.wilayah ?? "jadobetabek").trim();
-      const rawBatch = String(item.batchSlot ?? item.batch ?? "pagi").trim().toLowerCase();
+      if (!title) errors.push(`${rowLabel}: judul wajib diisi.`);
+      if (!summary) errors.push(`${rowLabel}: ringkasan wajib diisi.`);
+      if (!content || content.length < 40) errors.push(`${rowLabel}: isi artikel minimal 40 karakter.`);
+      if (!slug || slug !== slugInput && slugInput) errors.push(`${rowLabel}: slug kosong atau tidak dalam format slug yang valid.`);
+      if (!categorySlug) errors.push(`${rowLabel}: kategori "${textValue(item.categorySlug ?? item.category ?? item.kategori)}" tidak dikenal.`);
+      if (!regionSlug) errors.push(`${rowLabel}: wilayah "${textValue(item.regionSlug ?? item.region ?? item.wilayah)}" tidak dikenal.`);
+      if (!batchSlot) errors.push(`${rowLabel}: batch "${textValue(item.batchSlot ?? item.batch)}" tidak dikenal.`);
+      if (!status) errors.push(`${rowLabel}: status tidak dikenal.`);
+      else if (status === "tayang") errors.push(`${rowLabel}: impor tidak boleh langsung menetapkan status Tayang.`);
+      if (!suppliedHoldReasons) errors.push(`${rowLabel}: holdReasons harus berupa array teks atau string per baris.`);
+      if (isSample == null) errors.push(`${rowLabel}: isExample/isSample harus berupa boolean.`);
+      if (isFeatured == null) errors.push(`${rowLabel}: isFeatured harus berupa boolean.`);
+      if (!pkbPubTrack) errors.push(`${rowLabel}: jalur PKB/PUB tidak dikenal.`);
+      if (!scheduledAt || Number.isNaN(scheduledAt.getTime())) errors.push(`${rowLabel}: jadwal tidak valid.`);
+      if (!sourceName) errors.push(`${rowLabel}: sumber utama wajib diisi.`);
+      if (!sourceUrl) errors.push(`${rowLabel}: URL sumber wajib diisi.`);
+      if (wordCountRaw != null && wordCountRaw !== "" && wordCount == null) errors.push(`${rowLabel}: wordCount harus bilangan bulat nonnegatif.`);
 
-      const categorySlug = validCategorySlugs.has(rawCategory) ? rawCategory : "nasional";
-      const regionSlug = validRegionSlugs.has(rawRegion) ? rawRegion : "jadobetabek";
-      const batchSlot = validBatches.has(rawBatch) ? rawBatch : "pagi";
-
-      const sourceName = String(item.sourceName ?? item.sumber ?? "").trim() || null;
-      const sourceUrl = String(item.sourceUrl ?? item.tautan_sumber ?? "").trim() || null;
-      const coverImageCredit = String(item.coverImageCredit ?? item.kredit_gambar ?? "").trim() || null;
-      const coverImageLicense = String(item.coverImageLicense ?? item.lisensi_gambar ?? "").trim() || null;
+      if (slug && seenSlugs.has(slug)) errors.push(`${rowLabel}: slug duplikat di dalam berkas (${slug}).`);
+      if (slug && existingSlugs.has(slug)) errors.push(`${rowLabel}: slug sudah ada di database (${slug}).`);
+      if (slug) seenSlugs.add(slug);
 
       const autoHoldReasons = detectAutoHoldReasons(
-        {
+        { title, summary, content, sourceName, coverImageCredit, coverImageLicense },
+        [...existingTitles, ...rawItems.slice(0, i).map((previous) => textValue(previous.title ?? previous.judul))],
+      );
+      const holdReasons = Array.from(new Set([...(suppliedHoldReasons ?? []), ...autoHoldReasons]));
+      if (status === "hold" && holdReasons.length === 0) errors.push(`${rowLabel}: status Hold wajib memiliki alasan Hold.`);
+      if (status && status !== "hold" && holdReasons.length > 0) {
+        errors.push(`${rowLabel}: alasan Hold atau aturan otomatis bertentangan dengan status ${status}; impor dihentikan.`);
+      }
+
+      const rawTrackNote = textValue(item.pkbPubNote);
+      const hashtags = item.hashtags ?? item.socialHashtags;
+      const authorName = textValue(item.authorName ?? item.author ?? item.penulis) || "Impor Redaksi";
+      if (
+        title &&
+        summary &&
+        content.length >= 40 &&
+        slug &&
+        categorySlug &&
+        regionSlug &&
+        batchSlot &&
+        status &&
+        status !== "tayang" &&
+        suppliedHoldReasons &&
+        isSample != null &&
+        isFeatured != null &&
+        pkbPubTrack &&
+        scheduledAt &&
+        !Number.isNaN(scheduledAt.getTime())
+      ) {
+        importRows.push({
+          slug,
           title,
           summary,
           content,
-          sourceName,
+          categorySlug,
+          regionSlug,
+          batchSlot,
+          scheduledAt,
+          publishedAt: null,
+          authorName,
+          coverImageUrl: textValue(item.coverImageUrl) || null,
           coverImageCredit,
           coverImageLicense,
-        },
-        existingTitles,
-      );
-
-      if (!content || content.length < 40) {
-        autoHoldReasons.push("Isi artikel terlalu singkat (minimal 40 karakter).");
+          readerProblem,
+          verifiedFacts,
+          sourceName,
+          sourceUrl,
+          sourceDate,
+          holdRisk,
+          wordCount,
+          sourceId: null,
+          verificationStatus: "perlu_verifikasi",
+          practicalImpact,
+          nextSteps,
+          relatedProductId,
+          ctaText: textValue(item.ctaText) || null,
+          ctaUrl: textValue(item.ctaUrl) || null,
+          socialCaptionFb: textValue(item.facebookCaption ?? item.socialCaptionFb) || null,
+          socialCaptionIg: textValue(item.instagramCaption ?? item.socialCaptionIg) || null,
+          socialHashtags:
+            Array.isArray(hashtags) ? hashtags.map((tag) => String(tag).trim()).filter(Boolean).join(" ") : textValue(hashtags) || null,
+          socialSuggestedTime: textValue(item.suggestedPostTime ?? item.socialSuggestedTime) || null,
+          pkbPubTrack,
+          pkbPubNote: rawTrackNote || null,
+          status,
+          holdReasons,
+          isFeatured,
+          isSample,
+        });
       }
-
-      // Import NEVER auto-publishes: enters menunggu_persetujuan or hold
-      const status = autoHoldReasons.length > 0 ? "hold" : "menunggu_persetujuan";
-
-      let baseSlug = slugify(String(item.slug ?? title));
-      if (!baseSlug) baseSlug = `impor-${Date.now()}-${i}`;
-      let finalSlug = baseSlug;
-      let counter = 2;
-      while (existingSlugs.has(finalSlug)) {
-        finalSlug = `${baseSlug}-${counter++}`;
-      }
-      existingSlugs.add(finalSlug);
-      existingTitles.push(title);
-
-      const scheduledRaw = item.scheduledAt ?? item.jadwal_terbit;
-      const parsedDate = scheduledRaw ? new Date(String(scheduledRaw)) : new Date();
-      const safeScheduledAt = Number.isNaN(parsedDate.getTime()) ? new Date() : parsedDate;
-
-      const rawTrack = String(item.pkbPubTrack ?? "none").toLowerCase();
-      const pkbPubTrack = rawTrack === "pkb" || rawTrack === "pub" ? rawTrack : "none";
-
-      await db.insert(articlesTable).values({
-        slug: finalSlug,
-        title,
-        summary: summary || title,
-        content: content || `<p>${title}</p>`,
-        categorySlug,
-        regionSlug,
-        batchSlot,
-        scheduledAt: safeScheduledAt,
-        publishedAt: null,
-        authorName: String(item.authorName ?? item.penulis ?? "Impor Redaksi").trim(),
-        coverImageUrl: item.coverImageUrl ? String(item.coverImageUrl).trim() : null,
-        coverImageCredit,
-        coverImageLicense,
-        readerProblem: String(item.readerProblem ?? item.masalah_pembaca ?? "").trim(),
-        verifiedFacts: String(item.verifiedFacts ?? item.fakta_terverifikasi ?? "").trim(),
-        sourceName,
-        sourceUrl,
-        verificationStatus: sourceName ? "perlu_verifikasi" : "sinyal_awal",
-        practicalImpact: String(item.practicalImpact ?? item.dampak_praktis ?? "").trim(),
-        nextSteps: String(item.nextSteps ?? item.langkah_berikutnya ?? "").trim(),
-        ctaText: item.ctaText ? String(item.ctaText).trim() : null,
-        ctaUrl: item.ctaUrl ? String(item.ctaUrl).trim() : null,
-        socialCaptionFb: item.socialCaptionFb ? String(item.socialCaptionFb).trim() : null,
-        socialCaptionIg: item.socialCaptionIg ? String(item.socialCaptionIg).trim() : null,
-        socialHashtags: item.socialHashtags ? String(item.socialHashtags).trim() : null,
-        socialSuggestedTime: item.socialSuggestedTime ? String(item.socialSuggestedTime).trim() : null,
-        pkbPubTrack,
-        pkbPubNote: item.pkbPubNote ? String(item.pkbPubNote).trim() : null,
-        status,
-        holdReasons: autoHoldReasons,
-        isFeatured: Boolean(item.isFeatured),
-        isSample: Boolean(item.isSample),
-      });
-
-      importedCount++;
-      if (status === "hold") holdCount++;
-      else pendingCount++;
     }
 
+    if (errors.length > 0 || importRows.length !== rawItems.length) {
+      res.status(400).json({
+        error: "Validasi impor gagal. Tidak ada artikel yang ditulis.",
+        importedCount: 0,
+        pendingCount: 0,
+        holdCount: 0,
+        errors: errors.length ? errors : ["Tidak semua baris dapat dipetakan."],
+      });
+      return;
+    }
+
+    const created = await db.transaction(async (tx) => {
+      const currentSlugs = await tx
+        .select({ slug: articlesTable.slug })
+        .from(articlesTable)
+        .where(inArray(articlesTable.slug, importRows.map((row) => row.slug!)));
+      const conflicts = currentSlugs.map((row) => row.slug);
+      if (conflicts.length > 0) throw new ImportSlugConflictError(conflicts);
+      return tx.insert(articlesTable).values(importRows).returning();
+    });
+
     res.json({
-      importedCount,
-      pendingCount,
-      holdCount,
-      errors,
+      importedCount: created.length,
+      pendingCount: created.filter((article) => article.status === "menunggu_persetujuan").length,
+      holdCount: created.filter((article) => article.status === "hold").length,
+      errors: [],
     });
   } catch (err) {
+    if (err instanceof ImportSlugConflictError) {
+      res.status(409).json({
+        error: "Slug duplikat terdeteksi saat impor. Tidak ada artikel yang ditulis.",
+        duplicateSlugs: err.slugs,
+      });
+      return;
+    }
+    if (typeof err === "object" && err !== null && "code" in err && err.code === "23505") {
+      res.status(409).json({
+        error: "Slug duplikat terdeteksi saat impor. Tidak ada artikel yang ditulis.",
+      });
+      return;
+    }
     req.log.error({ err }, "Failed to import articles");
     res.status(500).json({ error: "Gagal mengimpor artikel." });
   }
@@ -608,6 +793,9 @@ router.patch("/admin/articles/:id", async (req, res) => {
     if (patch.verifiedFacts !== undefined) updates.verifiedFacts = patch.verifiedFacts.trim();
     if (patch.sourceName !== undefined) updates.sourceName = patch.sourceName?.trim() || null;
     if (patch.sourceUrl !== undefined) updates.sourceUrl = patch.sourceUrl?.trim() || null;
+    if (patch.sourceDate !== undefined) updates.sourceDate = patch.sourceDate?.trim() || null;
+    if (patch.holdRisk !== undefined) updates.holdRisk = patch.holdRisk?.trim() || null;
+    if (patch.wordCount !== undefined) updates.wordCount = patch.wordCount;
     if (patch.sourceId !== undefined) updates.sourceId = patch.sourceId;
     if (patch.verificationStatus !== undefined) updates.verificationStatus = patch.verificationStatus;
     if (patch.practicalImpact !== undefined) updates.practicalImpact = patch.practicalImpact.trim();

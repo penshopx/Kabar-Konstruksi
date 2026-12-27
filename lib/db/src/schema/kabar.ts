@@ -53,6 +53,9 @@ export const articlesTable = pgTable("articles", {
   verifiedFacts: text("verified_facts").notNull().default(""),
   sourceName: text("source_name"),
   sourceUrl: text("source_url"),
+  sourceDate: text("source_date"),
+  holdRisk: text("hold_risk"),
+  wordCount: integer("word_count"),
   sourceId: integer("source_id").references(() => editorialSourcesTable.id, {
     onDelete: "set null",
   }),

@@ -1085,7 +1085,7 @@ components:
 
     AdminArticle:
       type: object
-      required: [id, slug, title, summary, content, categorySlug, regionSlug, batchSlot, scheduledAt, authorName, status, holdReasons, verificationStatus, isSample, isFeatured, pkbPubTrack, createdAt, updatedAt]
+      required: [id, slug, title, summary, content, categorySlug, regionSlug, batchSlot, scheduledAt, authorName, status, holdReasons, verificationStatus, isSample, isFeatured, pkbPubTrack, sourceDate, holdRisk, wordCount, createdAt, updatedAt]
       properties:
         id: { type: integer }
         slug: { type: string }
@@ -1105,6 +1105,9 @@ components:
         verifiedFacts: { type: string }
         sourceName: { type: ["string", "null"] }
         sourceUrl: { type: ["string", "null"] }
+        sourceDate: { type: ["string", "null"] }
+        holdRisk: { type: ["string", "null"] }
+        wordCount: { type: ["integer", "null"] }
         sourceId: { type: ["integer", "null"] }
         verificationStatus: { type: string }
         practicalImpact: { type: string }
@@ -1173,6 +1176,9 @@ components:
         verifiedFacts: { type: string }
         sourceName: { type: ["string", "null"] }
         sourceUrl: { type: ["string", "null"] }
+        sourceDate: { type: ["string", "null"] }
+        holdRisk: { type: ["string", "null"] }
+        wordCount: { type: ["integer", "null"] }
         sourceId: { type: ["integer", "null"] }
         verificationStatus: { type: string }
         practicalImpact: { type: string }
@@ -1219,6 +1225,9 @@ components:
         verifiedFacts: { type: string }
         sourceName: { type: ["string", "null"] }
         sourceUrl: { type: ["string", "null"] }
+        sourceDate: { type: ["string", "null"] }
+        holdRisk: { type: ["string", "null"] }
+        wordCount: { type: ["integer", "null"] }
         sourceId: { type: ["integer", "null"] }
         verificationStatus: { type: string }
         practicalImpact: { type: string }

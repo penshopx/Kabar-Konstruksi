@@ -31,6 +31,12 @@ export interface ArticleUpdate {
   /** @nullable */
   sourceUrl?: string | null;
   /** @nullable */
+  sourceDate?: string | null;
+  /** @nullable */
+  holdRisk?: string | null;
+  /** @nullable */
+  wordCount?: number | null;
+  /** @nullable */
   sourceId?: number | null;
   verificationStatus?: string;
   practicalImpact?: string;

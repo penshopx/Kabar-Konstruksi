@@ -363,6 +363,12 @@ export interface AdminArticle {
   /** @nullable */
   sourceUrl?: string | null;
   /** @nullable */
+  sourceDate: string | null;
+  /** @nullable */
+  holdRisk: string | null;
+  /** @nullable */
+  wordCount: number | null;
+  /** @nullable */
   sourceId?: number | null;
   verificationStatus: string;
   practicalImpact?: string;
@@ -459,6 +465,12 @@ export interface ArticleInput {
   /** @nullable */
   sourceUrl?: string | null;
   /** @nullable */
+  sourceDate?: string | null;
+  /** @nullable */
+  holdRisk?: string | null;
+  /** @nullable */
+  wordCount?: number | null;
+  /** @nullable */
   sourceId?: number | null;
   verificationStatus?: string;
   practicalImpact?: string;
@@ -527,6 +539,12 @@ export interface ArticleUpdate {
   sourceName?: string | null;
   /** @nullable */
   sourceUrl?: string | null;
+  /** @nullable */
+  sourceDate?: string | null;
+  /** @nullable */
+  holdRisk?: string | null;
+  /** @nullable */
+  wordCount?: number | null;
   /** @nullable */
   sourceId?: number | null;
   verificationStatus?: string;

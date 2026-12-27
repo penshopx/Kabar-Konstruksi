@@ -20,6 +20,7 @@ type F = {
   batchSlot: ArticleInputBatchSlot; scheduledAt: string; authorName: string; coverImageUrl: string; coverImageCredit: string;
   coverImageLicense: string; readerProblem: string; verifiedFacts: string; sourceName: string; sourceUrl: string; sourceId: string;
   verificationStatus: string; practicalImpact: string; nextSteps: string; relatedProductId: string; ctaText: string; ctaUrl: string;
+  sourceDate: string; holdRisk: string; wordCount: string;
   socialCaptionFb: string; socialCaptionIg: string; socialHashtags: string; socialSuggestedTime: string;
   pkbPubTrack: ArticleInputPkbPubTrack; pkbPubNote: string; holdReasons: string; isFeatured: boolean; isSample: boolean;
 };
@@ -29,6 +30,7 @@ const EMPTY: F = {
   coverImageUrl: "", coverImageCredit: "", coverImageLicense: "", readerProblem: "", verifiedFacts: "", sourceName: "", sourceUrl: "", sourceId: "",
   verificationStatus: "belum_diverifikasi", practicalImpact: "", nextSteps: "", relatedProductId: "", ctaText: "", ctaUrl: "",
   socialCaptionFb: "", socialCaptionIg: "", socialHashtags: "", socialSuggestedTime: "", pkbPubTrack: "none", pkbPubNote: "", holdReasons: "", isFeatured: false, isSample: false,
+  sourceDate: "", holdRisk: "", wordCount: "",
 };
 
 function toLocalInput(iso?: string | null) {
@@ -48,6 +50,7 @@ function fromArticle(a: AdminArticle): F {
     batchSlot: (a.batchSlot as ArticleInputBatchSlot) ?? "pagi", scheduledAt: toLocalInput(a.scheduledAt), authorName: a.authorName,
     coverImageUrl: a.coverImageUrl ?? "", coverImageCredit: a.coverImageCredit ?? "", coverImageLicense: a.coverImageLicense ?? "",
     readerProblem: a.readerProblem ?? "", verifiedFacts: a.verifiedFacts ?? "", sourceName: a.sourceName ?? "", sourceUrl: a.sourceUrl ?? "",
+    sourceDate: a.sourceDate ?? "", holdRisk: a.holdRisk ?? "", wordCount: a.wordCount == null ? "" : String(a.wordCount),
     sourceId: a.sourceId != null ? String(a.sourceId) : "", verificationStatus: a.verificationStatus, practicalImpact: a.practicalImpact ?? "",
     nextSteps: a.nextSteps ?? "", relatedProductId: a.relatedProductId != null ? String(a.relatedProductId) : "", ctaText: a.ctaText ?? "", ctaUrl: a.ctaUrl ?? "",
     socialCaptionFb: a.socialCaptionFb ?? "", socialCaptionIg: a.socialCaptionIg ?? "", socialHashtags: a.socialHashtags ?? "", socialSuggestedTime: a.socialSuggestedTime ?? "",
@@ -62,6 +65,7 @@ function toPayload(f: F): ArticleInput {
     batchSlot: f.batchSlot, scheduledAt: fromLocalInput(f.scheduledAt), authorName: f.authorName, coverImageUrl: n(f.coverImageUrl), coverImageCredit: n(f.coverImageCredit),
     coverImageLicense: n(f.coverImageLicense), readerProblem: f.readerProblem, verifiedFacts: f.verifiedFacts, sourceName: n(f.sourceName), sourceUrl: n(f.sourceUrl),
     sourceId: f.sourceId ? Number(f.sourceId) : null, verificationStatus: f.verificationStatus, practicalImpact: f.practicalImpact, nextSteps: f.nextSteps,
+    sourceDate: n(f.sourceDate), holdRisk: n(f.holdRisk), wordCount: f.wordCount.trim() ? Number(f.wordCount) : null,
     relatedProductId: f.relatedProductId ? Number(f.relatedProductId) : null, ctaText: n(f.ctaText), ctaUrl: n(f.ctaUrl), socialCaptionFb: n(f.socialCaptionFb),
     socialCaptionIg: n(f.socialCaptionIg), socialHashtags: n(f.socialHashtags), socialSuggestedTime: n(f.socialSuggestedTime), pkbPubTrack: f.pkbPubTrack,
     pkbPubNote: n(f.pkbPubNote), holdReasons: f.holdReasons.split("\n").map((s) => s.trim()).filter(Boolean), isFeatured: f.isFeatured, isSample: f.isSample,
@@ -264,6 +268,7 @@ export default function ArticleEditorPage() {
           <Section n="04" title="Kotak terstruktur">
             <Field label="Masalah Pembaca" className="md:col-span-2">{ta("readerProblem")}</Field>
             <Field label="Fakta Terverifikasi" hint="Satu fakta per baris." className="md:col-span-2">{ta("verifiedFacts", 4)}</Field>
+            <Field label="Jumlah kata">{<input type="number" min="0" step="1" className={inputCls} value={f.wordCount} onChange={(e) => set("wordCount", e.target.value)} data-testid="input-wordCount" />}</Field>
             <Field label="Dampak Praktis">{ta("practicalImpact")}</Field>
             <Field label="Langkah Berikutnya">{ta("nextSteps")}</Field>
           </Section>
@@ -275,6 +280,7 @@ export default function ArticleEditorPage() {
             </select></Field>
             <Field label="Nama sumber">{tx("sourceName")}</Field>
             <Field label="URL sumber">{tx("sourceUrl", "https://...")}</Field>
+            <Field label="Tanggal sumber" className="md:col-span-2">{tx("sourceDate")}</Field>
           </Section>
           <Section n="06" title="PKB-PUB">
             <Field label="Jalur"><select className={inputCls} value={f.pkbPubTrack} onChange={(e) => set("pkbPubTrack", e.target.value as ArticleInputPkbPubTrack)} data-testid="select-track">{Object.entries(TRACK_LABEL).map(([k, v]) => <option key={k} value={k}>{v}</option>)}</select></Field>
@@ -293,6 +299,9 @@ export default function ArticleEditorPage() {
           </Section>
           <Section n="09" title="Alasan Hold tersimpan">
             <Field label="Satu alasan per baris" className="md:col-span-2">{ta("holdReasons", 3)}</Field>
+          </Section>
+          <Section n="10" title="Catatan risiko redaksi">
+            <Field label="Risiko dan catatan verifikasi" className="md:col-span-2">{ta("holdRisk", 3)}</Field>
           </Section>
         </div>
 
